@@ -1,0 +1,18 @@
+.pixel { image-rendering: pixelated; image-rendering: crisp-edges; }
+@keyframes fx-flicker { 0%,100%{opacity:.8} 20%{opacity:1} 40%{opacity:.65} 60%{opacity:.95} 80%{opacity:.7} }
+@keyframes fx-shake { 0%,100%{transform:translateX(0)} 20%{transform:translateX(-6px)} 40%{transform:translateX(6px)} 60%{transform:translateX(-4px)} 80%{transform:translateX(4px)} }
+@keyframes fx-pop { 0%{transform:scale(.3);opacity:0} 60%{transform:scale(1.15);opacity:1} 100%{transform:scale(1);opacity:1} }
+@keyframes fx-float { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-6px)} }
+@keyframes fx-death { to { filter: grayscale(1) brightness(.45); } }
+@keyframes fx-blood { 0%{opacity:.55} 100%{opacity:0} }
+@keyframes fx-glow { 0%,100%{filter:drop-shadow(0 0 4px #9be37a)} 50%{filter:drop-shadow(0 0 14px #9be37a)} }
+.fx-flicker { animation: fx-flicker 1.4s infinite linear; }
+.fx-shake { animation: fx-shake .45s ease-out; }
+.fx-pop { animation: fx-pop .5s cubic-bezier(.2,1.4,.4,1) both; }
+.fx-float { animation: fx-float 2.4s ease-in-out infinite; }
+.fx-death { animation: fx-death 1s forwards; }
+.fx-glow { animation: fx-glow 1.6s ease-in-out infinite; }
+.fx-blood { position:absolute; inset:0; background:#a00; pointer-events:none; animation: fx-blood .8s ease-out forwards; }
+@media (prefers-reduced-motion: reduce) {
+  .fx-flicker,.fx-shake,.fx-pop,.fx-float,.fx-death,.fx-glow,.fx-blood { animation: none; }
+}
