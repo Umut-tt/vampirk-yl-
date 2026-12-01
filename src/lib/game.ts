@@ -1,9 +1,28 @@
 import { randomUUID } from "node:crypto";
+import { PLAYER_AVATARS } from "@/lib/player-avatars";
+
+export { PLAYER_AVATARS } from "@/lib/player-avatars";
 
 export type Phase = "LOBBY" | "ROLE_REVEAL" | "NIGHT" | "DAY_RESULT" | "VOTING" | "HUNTER_CHOICE" | "GAME_OVER";
 export type Role = "VAMPIRE" | "DOCTOR" | "SEER" | "JESTER" | "HUNTER" | "WITCH" | "MAYOR" | "VILLAGER";
 export type ExtraRole = Exclude<Role, "VAMPIRE" | "DOCTOR" | "VILLAGER">;
 export type Reward = "garlic" | "vote_weight";
+export type MiniGameMode = "plant" | "defend" | "harvest";
+export const MAX_FARM_CROPS = 12;
+type PlayerAvatarId = (typeof PLAYER_AVATARS)[number];
+
+interface FarmState {
+  cycle: number;
+  planted: number;
+  protected: number;
+  harvested: number;
+}
+
+export interface FarmView extends Omit<FarmState, "cycle"> {
+  mode: MiniGameMode;
+  beaverCount: number;
+  cropCount: number;
+}
 
 export interface Cosmetics {
   hat: string | null;
@@ -50,6 +69,7 @@ export interface RoomState {
   };
   players: Player[];
   night: number;
+  farm: FarmState;
   deadline: number | null;
   lastProtectedId: string | null;
   vampireTargets: Record<string, string>;
@@ -91,6 +111,7 @@ export interface RoomView {
   extraRolesUnlocked: boolean;
   hostIsPro: boolean;
   night: number;
+  farm: FarmView;
   deadline: number | null;
   lastProtectedId: string | null;
   vampireTargetCounts: Record<string, number>;
@@ -137,6 +158,25 @@ function checkTarget(room: RoomState, targetId: string): Player {
   return target;
 }
 
+function miniGameMode(night: number): MiniGameMode {
+  return (["plant", "defend", "harvest"] as const)[(Math.max(1, night) - 1) % 3];
+}
+
+function farmView(room: RoomState): FarmView {
+  return {
+    mode: miniGameMode(room.night),
+    planted: room.farm.planted,
+    protected: room.farm.protected,
+    harvested: room.farm.harvested,
+    beaverCount: Math.min(MAX_FARM_CROPS, room.farm.planted),
+    cropCount: Math.min(MAX_FARM_CROPS, room.farm.protected),
+  };
+}
+
+function selectedAvatar(value?: string): PlayerAvatarId {
+  return PLAYER_AVATARS.find((avatar) => avatar === value) ?? PLAYER_AVATARS[0];
+}
+
 function assignWinner(room: RoomState) {
   const alive = room.players.filter((player) => player.alive);
   const vampires = alive.filter((player) => player.role === "VAMPIRE").length;
@@ -147,6 +187,8 @@ function assignWinner(room: RoomState) {
 }
 
 function beginNight(room: RoomState) {
+  const cycle = Math.ceil(room.night / 3);
+  if (room.farm.cycle !== cycle) room.farm = { cycle, planted: 0, protected: 0, harvested: 0 };
   room.phase = "NIGHT";
   room.deadline = Date.now() + room.settings.nightSeconds * 1000;
   room.vampireTargets = {};
@@ -227,9 +269,24 @@ function resolveNight(room: RoomState) {
   eliminatePlayers(room, killedPlayerIds);
   room.lastProtectedId = room.doctorTarget;
 
+  const mode = miniGameMode(room.night);
+  const totalScore = room.players.reduce((sum, item) => sum + (item.score ?? 0), 0);
+  if (mode === "plant") {
+    room.farm.planted = Math.min(MAX_FARM_CROPS, totalScore);
+    room.farm.protected = 0;
+    room.farm.harvested = 0;
+  } else if (mode === "defend") {
+    room.farm.protected = Math.min(room.farm.planted, totalScore);
+    room.farm.harvested = 0;
+  } else {
+    room.farm.harvested = Math.min(room.farm.protected, totalScore);
+  }
+
   const scored = room.players.filter((player) => player.alive && player.score !== null && player.score > 0);
   const bestScore = Math.max(0, ...scored.map((player) => player.score ?? 0));
-  const awardedPlayerIds = bestScore > 0 ? scored.filter((player) => player.score === bestScore).map((player) => player.id) : [];
+  const awardedPlayerIds = mode !== "plant" && bestScore > 0
+    ? scored.filter((player) => player.score === bestScore).map((player) => player.id)
+    : [];
   for (const id of awardedPlayerIds) {
     const player = room.players.find((item) => item.id === id);
     if (!player) continue;
@@ -292,6 +349,7 @@ function view(room: RoomState, player: Player): RoomView {
     extraRolesUnlocked: room.hostEntitlement !== "basic",
     hostIsPro: player.id === room.hostId && room.hostEntitlement === "pro",
     night: room.night,
+    farm: farmView(room),
     deadline: room.deadline,
     lastProtectedId: player.role === "DOCTOR" ? room.lastProtectedId : null,
     vampireTargetCounts,
@@ -324,6 +382,7 @@ export function createRoom(input: {
   doctorCount: number;
   reward: Reward;
   isPro?: boolean;
+  avatar?: string;
 }) {
   const name = input.name.trim().slice(0, 20);
   if (!name) fail("Oyuncu adı gerekli.");
@@ -334,13 +393,14 @@ export function createRoom(input: {
   do {
     code = String(Math.floor(1000 + Math.random() * 9000));
   } while (rooms.has(code));
+  const avatar = selectedAvatar(input.avatar);
   const player: Player = {
     id: randomUUID(),
     token: randomUUID(),
     name,
     role: null,
     alive: true,
-    cosmetics: { hat: null, accessory: null, outfit: "village", palette: Math.floor(Math.random() * 5), avatar: "villager-01" },
+    cosmetics: { hat: null, accessory: null, outfit: "village", palette: PLAYER_AVATARS.indexOf(avatar), avatar },
     score: null,
     garlic: 0,
     voteBonus: 0,
@@ -361,6 +421,7 @@ export function createRoom(input: {
     },
     players: [player],
     night: 0,
+    farm: { cycle: 1, planted: 0, protected: 0, harvested: 0 },
     deadline: null,
     lastProtectedId: null,
     vampireTargets: {},
@@ -381,20 +442,21 @@ export function createRoom(input: {
   return { token: player.token, room: view(room, player) };
 }
 
-export function joinRoom(codeInput: string, nameInput: string) {
+export function joinRoom(codeInput: string, nameInput: string, avatarInput?: string) {
   const room = getRoom(codeInput);
   const name = nameInput.trim().slice(0, 20);
   if (!name) fail("Oyuncu adı gerekli.");
   if (room.phase !== "LOBBY") fail("Oyun başladı; yeni oyuncu katılamaz.");
   if (room.players.length >= 16) fail("Oda en fazla 16 oyuncu alabilir.");
   if (room.players.some((player) => player.name.toLocaleLowerCase("tr") === name.toLocaleLowerCase("tr"))) fail("Bu isim odada kullanılıyor.");
+  const avatar = selectedAvatar(avatarInput);
   const player: Player = {
     id: randomUUID(),
     token: randomUUID(),
     name,
     role: null,
     alive: true,
-    cosmetics: { hat: null, accessory: null, outfit: "village", palette: Math.floor(Math.random() * 5), avatar: "villager-01" },
+    cosmetics: { hat: null, accessory: null, outfit: "village", palette: PLAYER_AVATARS.indexOf(avatar), avatar },
     score: null,
     garlic: 0,
     voteBonus: 0,

@@ -1,11 +1,11 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { ExtraRole, PlayerView, Reward, Role, RoomView } from "@/lib/game";
+import { FormEvent, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import type { ExtraRole, MiniGameMode, PlayerView, Reward, RoomView } from "@/lib/game";
+import { PLAYER_AVATARS } from "@/lib/player-avatars";
 import { httpGameService } from "@/lib/game-service";
 import { QRCodeSVG } from "qrcode.react";
-import { GarlicArtwork, PlayerAvatar, ROLE_NAMES } from "@/components/player-art";
-import { PIXEL_ASSETS, pixelAssetUrl } from "@/lib/pixel-assets";
+import { AvatarPicker, GarlicArtwork, PlayerAvatar, ROLE_NAMES, VillageCharacters } from "@/components/player-art";
 import { subscribeToRoom } from "@/lib/supabase-browser";
 import { NarratorAudioManager } from "@/lib/narrator-audio";
 import type { NarratorCue } from "@/lib/narrator-assets";
@@ -32,13 +32,19 @@ function PlayerCard({
   mark,
   detail,
   publicDeath = false,
+  actionArt,
+  garlic = false,
+  mayor = false,
   onClick,
 }: {
   player: PlayerView;
   selected?: boolean;
-  mark?: string;
+  mark?: ReactNode;
   detail?: string;
   publicDeath?: boolean;
+  actionArt?: string;
+  garlic?: boolean;
+  mayor?: boolean;
   onClick?: () => void;
 }) {
   return (
@@ -49,7 +55,13 @@ function PlayerCard({
       tabIndex={onClick ? 0 : undefined}
       onKeyDown={onClick ? (event) => { if (event.key === "Enter" || event.key === " ") onClick(); } : undefined}
     >
-      <PlayerAvatar player={player} effectClass={publicDeath ? "fx-death" : ""} />
+      <PlayerAvatar
+        player={player}
+        effectClass={publicDeath ? "fx-death" : ""}
+        actionArt={actionArt}
+        garlic={garlic}
+        mayor={mayor}
+      />
       <div style={{ minWidth: 0 }}>
         <span className="player-name">{player.name}</span>
         <span className="player-meta">{detail ?? (player.alive ? "KÖY SAKİNİ" : "ELENDİ")}</span>
@@ -74,13 +86,6 @@ function SoundToggle({ muted, onToggle }: { muted: boolean; onToggle: () => void
     </button>
   );
 }
-
-const NIGHT_ROLE_ART: Partial<Record<Role, string>> = {
-  VAMPIRE: "avatarOldur",
-  DOCTOR: "avatarKoru",
-  SEER: "avatarGozcu",
-  WITCH: "avatarCadi",
-};
 
 function NarratorControl({ room }: { room: RoomView }) {
   const [prepared, setPrepared] = useState(false);
@@ -166,125 +171,179 @@ function NarratorControl({ room }: { room: RoomView }) {
   );
 }
 
-function FieldGame({ onScore, playHarvestSound }: {
+const FARM_PLOTS = Array.from({ length: 12 }, (_, index) => index);
+
+function FieldGame({
+  mode,
+  active,
+  elapsedMs,
+  night,
+  cropCount,
+  beaverCount,
+  score,
+  onScore,
+  playHarvestSound,
+}: {
+  mode: MiniGameMode;
+  active: boolean;
+  elapsedMs: number;
+  night: number;
+  cropCount: number;
+  beaverCount: number;
+  score: number;
   onScore: (score: number) => void;
   playHarvestSound: boolean;
 }) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [score, setScore] = useState(0);
-  const crops = useMemo(() => [
-    [20, 35], [42, 52], [67, 31], [91, 47], [118, 30], [141, 54], [31, 72], [78, 70], [128, 77],
-  ], []);
+  const [markedPlots, setMarkedPlots] = useState<Set<number>>(() => new Set());
+  const [displayScore, setDisplayScore] = useState(score);
+  const [animationElapsedMs, setAnimationElapsedMs] = useState(elapsedMs);
+  const [sweeping, setSweeping] = useState(false);
+  const [pointer, setPointer] = useState({ x: 88, y: 80 });
+  const [hitSpawn, setHitSpawn] = useState<number | null>(null);
+  const [harvestingPlot, setHarvestingPlot] = useState<number | null>(null);
+  const markedPlotsRef = useRef(new Set<number>());
+  const scoredSpawnRef = useRef(-1);
+  const scoreRef = useRef(score);
+  const sweepingRef = useRef(false);
+
   useEffect(() => {
-    const target = canvasRef.current;
-    if (!target) return;
-    const context = target.getContext("2d");
-    if (!context) return;
-    const images: Partial<Record<"background" | "farmer" | "crop", HTMLImageElement>> = {};
-    const drawScene = () => {
-      context.imageSmoothingEnabled = false;
-      context.clearRect(0, 0, 160, 90);
-      if (images.background) {
-        context.drawImage(images.background, 0, 0, 160, 90);
-      } else {
-        context.fillStyle = "#182c2d";
-        context.fillRect(0, 0, 160, 90);
-        context.fillStyle = "#294236";
-        context.fillRect(0, 56, 160, 34);
-        context.fillStyle = "#3e5639";
-        context.fillRect(0, 62, 160, 3);
-        context.fillStyle = "#263b31";
-        for (let x = 5; x < 160; x += 16) context.fillRect(x, 68, 2, 22);
-        context.fillStyle = "#526c42";
-        context.fillRect(0, 16, 160, 2);
-        context.fillStyle = "#e7c56e";
-        context.fillRect(119, 11, 12, 12);
-      }
+    scoreRef.current = Math.max(scoreRef.current, score);
+    setDisplayScore(scoreRef.current);
+  }, [score]);
 
-      context.fillStyle = "#d4bd78";
-      crops.forEach(([x, y], index) => {
-        if (images.crop) {
-          context.drawImage(images.crop, x - 3, y, 12, 15);
-        } else {
-          context.fillRect(x, y, 4, 12);
-          context.fillStyle = index < 4 ? "#b6c66e" : "#c8b96c";
-          context.fillRect(x - 3, y + 3, 10, 3);
-          context.fillStyle = "#d4bd78";
-        }
-      });
-      if (images.farmer) {
-        context.drawImage(images.farmer, 8, 29, 18, 22);
-      } else {
-        context.fillStyle = "#cc7b54";
-        context.fillRect(12, 37, 10, 10);
-        context.fillStyle = "#e7b679";
-        context.fillRect(14, 33, 7, 5);
-      }
-      context.fillStyle = "#f4e3a8";
-      context.font = "7px monospace";
-      context.fillText("TARLAYI HASATTAN KORU", 5, 10);
-    };
+  useEffect(() => {
+    const timerStartedAt = Date.now() - elapsedMs;
+    setAnimationElapsedMs(elapsedMs);
+    if (!active) return;
+    const interval = window.setInterval(() => {
+      setAnimationElapsedMs(Date.now() - timerStartedAt);
+    }, 100);
+    return () => window.clearInterval(interval);
+  }, [active, elapsedMs]);
 
-    drawScene();
-    const sources = {
-      background: PIXEL_ASSETS.scenes.night.farm,
-      farmer: PIXEL_ASSETS.scenes.night.farmer,
-      crop: PIXEL_ASSETS.scenes.night.crop,
-    };
-    for (const [slot, asset] of Object.entries(sources) as [keyof typeof sources, string][]) {
-      const image = new window.Image();
-      image.onload = () => {
-        images[slot] = image;
-        drawScene();
-      };
-      image.onerror = () => {
-        delete images[slot];
-        drawScene();
-      };
-      image.src = pixelAssetUrl(asset);
-    }
-  }, [crops]);
+  const spawnNumber = mode === "defend" ? Math.floor(animationElapsedMs / 1000) : -1;
+  const spawnProgress = mode === "defend" ? animationElapsedMs % 1000 : 0;
+  const beaverVisible = active && spawnNumber >= 0 && spawnNumber < beaverCount && spawnProgress < 760;
+  const beaverEscaping = active && spawnNumber >= 0 && spawnNumber < beaverCount && spawnProgress >= 760;
+  const beaverPlot = (spawnNumber * 7 + night) % FARM_PLOTS.length;
+  const title = mode === "plant" ? "Hasat ek" : mode === "defend" ? "Kunduzları kov" : "Hasadı topla";
+  const instruction = mode === "plant"
+    ? "Boş tarlaya dokun: ekilen her parça sonraki gecenin kunduzlarını ve hasat miktarını artırır."
+    : mode === "defend"
+      ? "Görünen kunduza dokun. Vurdukların hasadı korur; ıskaladıkların kaçıp gider."
+      : "Orağı basılı tutup ekinlerin üzerinden sürükle veya her ekine ayrı ayrı dokun.";
 
-  function harvest(event: React.PointerEvent<HTMLCanvasElement>) {
-    const rect = event.currentTarget.getBoundingClientRect();
-    const x = ((event.clientX - rect.left) / rect.width) * 160;
-    const y = ((event.clientY - rect.top) / rect.height) * 90;
-    const hit = crops.some(([cx, cy]) => x >= cx - 8 && x <= cx + 9 && y >= cy - 5 && y <= cy + 14);
-    if (!hit) return;
-    const next = score + 1;
-    setScore(next);
+  function addPoint() {
+    const next = scoreRef.current + 1;
+    scoreRef.current = next;
+    setDisplayScore(next);
     onScore(next);
     if (playHarvestSound) sfx.play("harvest");
   }
-  const cropStage = Math.min(score, 4) as 0 | 1 | 2 | 3 | 4;
-  const beaver = score === 0 ? "kudnuz" : score % 2 ? "kacanKunduz" : "vurulmusKundur";
+
+  function markPlot(index: number) {
+    if (!active) return;
+    if (mode === "defend") {
+      if (!beaverVisible || index !== beaverPlot || scoredSpawnRef.current === spawnNumber) return;
+      scoredSpawnRef.current = spawnNumber;
+      setHitSpawn(spawnNumber);
+      addPoint();
+      return;
+    }
+
+    if (mode === "harvest" && index >= cropCount) return;
+    if (markedPlotsRef.current.has(index)) return;
+    markedPlotsRef.current.add(index);
+    setMarkedPlots(new Set(markedPlotsRef.current));
+    if (mode === "harvest") {
+      setHarvestingPlot(index);
+      window.setTimeout(() => {
+        setHarvestingPlot((current) => current === index ? null : current);
+      }, 380);
+    }
+    addPoint();
+  }
+
+  function handlePointer(event: React.PointerEvent<HTMLDivElement>) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    setPointer({
+      x: ((event.clientX - rect.left) / rect.width) * 100,
+      y: ((event.clientY - rect.top) / rect.height) * 100,
+    });
+    const target = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>("[data-plot-index]") : null;
+    const index = Number(target?.dataset.plotIndex);
+    if (target && Number.isInteger(index)) markPlot(index);
+  }
+
+  function stopSweep() {
+    sweepingRef.current = false;
+    setSweeping(false);
+  }
+
+  const cropStage = Math.min(3, Math.floor(animationElapsedMs / 4000)) as 0 | 1 | 2 | 3;
+  const hitCount = mode === "plant" ? FARM_PLOTS.length : mode === "harvest" ? cropCount : FARM_PLOTS.length;
   return (
-    <div className="canvas-wrap">
-      <canvas
-        ref={canvasRef}
-        width={160}
-        height={90}
-        className="field-canvas pixel"
-        aria-label="Hasat mini oyunu"
-        onPointerDown={harvest}
-      />
-      <div className="game-actions">
-        <span className="score-chip">HASAT: {score}</span>
-        <span className="mini-label">EKİNLERE DOKUN, GECE NÖBETİNİ GÜÇLENDİR</span>
+    <div
+      className={`field-game-overlay mode-${mode}${sweeping ? " is-sweeping" : ""}`}
+      onPointerDown={(event) => {
+        event.preventDefault();
+        sweepingRef.current = true;
+        setSweeping(true);
+        handlePointer(event);
+      }}
+      onPointerMove={(event) => {
+        if (sweepingRef.current) handlePointer(event);
+      }}
+      onPointerUp={stopSweep}
+      onPointerCancel={stopSweep}
+      onPointerLeave={stopSweep}
+      role="group"
+      aria-label={`Gece mini oyunu: ${title}`}
+    >
+      <div className="field-game-heading">
+        <div><span className="mini-label">GECE {night} · {mode === "plant" ? "EKİM" : mode === "defend" ? "KORUMA" : "HASAT"}</span><strong>{title}</strong></div>
+        <span className="score-chip">PUAN {displayScore}</span>
       </div>
-      <div className="field-kit-strip" aria-label="Hasat animasyonları">
-        <div className="field-kit-sprite"><CropGrow stage={cropStage} scale={1} /></div>
-        <div className="field-kit-sprite"><PixelImg name={score === 0 ? "ekinAnimasyon" : "ekinTopla"} scale={1} alt="" /></div>
-        <div className="field-kit-sprite">
-          <span key={score} className={score > 0 ? "fx-pop" : ""}>
-            <PixelImg name={score === 0 ? "orak" : "orakAnimasyon"} scale={1} alt="" />
-          </span>
-        </div>
-        <div className="field-kit-sprite">
-          <span key={beaver} className={score > 0 ? "fx-float" : ""}>
-            <PixelImg name={beaver} scale={1} alt="" />
-          </span>
-        </div>
+      <div className="farm-board">
+        {FARM_PLOTS.slice(0, hitCount).map((index) => {
+          const marked = markedPlots.has(index);
+          const activeBeaver = mode === "defend" && index === beaverPlot && beaverVisible;
+          const escapedBeaver = mode === "defend" && index === beaverPlot && beaverEscaping && hitSpawn !== spawnNumber;
+          const hitBeaver = mode === "defend" && index === beaverPlot && hitSpawn === spawnNumber;
+          return (
+            <button
+              type="button"
+              key={index}
+              data-plot-index={index}
+              className={`farm-plot${marked ? " marked" : ""}${activeBeaver ? " has-beaver" : ""}`}
+              aria-label={mode === "defend" ? (activeBeaver ? "Kunduza vur" : "Tarla noktası") : `${mode === "plant" ? "Ekin ek" : "Hasadı topla"} ${index + 1}`}
+              aria-pressed={marked || activeBeaver}
+              onClick={(event) => { if (event.detail === 0) markPlot(index); }}
+            >
+              {mode === "defend"
+                ? activeBeaver || hitBeaver
+                  ? <PixelImg name={hitBeaver ? "vurulmusKundur" : "kudnuz"} scale={1} alt="" />
+                  : escapedBeaver
+                    ? <PixelImg name="kacanKunduz" scale={1} alt="" />
+                    : <span className="farm-empty-plot" />
+                : mode === "plant"
+                  ? marked ? <CropGrow stage={cropStage} scale={1} /> : <PixelImg name="ekinBaslangic" scale={1} alt="" />
+                  : marked
+                    ? harvestingPlot === index
+                      ? <span className="farm-harvest-effect"><PixelImg name="ekinAnimasyon" scale={1} alt="" /><PixelImg name="ekinTopla" scale={1} alt="" /></span>
+                      : <PixelImg name="ekinToplanmis" scale={1} alt="" />
+                    : <CropGrow stage={3} scale={1} />}
+            </button>
+          );
+        })}
+        {mode === "harvest" && <span className="farm-sickle" style={{ left: `${pointer.x}%`, top: `${pointer.y}%` }}>
+          <PixelImg name={sweeping ? "orakAnimasyon" : "orak"} scale={1} alt="" />
+        </span>}
+      </div>
+      <div className="field-game-footer">
+        <span>{instruction}</span>
+        {mode === "defend" && <span className="score-chip">KUNDUZ {Math.min(beaverCount, Math.floor(animationElapsedMs / 1000) + (beaverVisible ? 1 : 0))}/{beaverCount}</span>}
+        {mode === "harvest" && <span className="score-chip">KORUNAN EKİN {cropCount}</span>}
       </div>
     </div>
   );
@@ -305,6 +364,7 @@ function Home({
   const [doctors, setDoctors] = useState(1);
   const [isPro, setIsPro] = useState(false);
   const [reward, setReward] = useState<Reward>("garlic");
+  const [avatar, setAvatar] = useState<string>(PLAYER_AVATARS[0]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -319,8 +379,8 @@ function Home({
     setBusy(true);
     try {
       const result = action === "create"
-        ? await httpGameService.createRoom({ name, vampireCount: vampires, doctorCount: doctors, reward, isPro })
-        : await httpGameService.joinRoom(code, name);
+        ? await httpGameService.createRoom({ name, vampireCount: vampires, doctorCount: doctors, reward, isPro, avatar })
+        : await httpGameService.joinRoom(code, name, avatar);
       const session = { code: result.room.code, token: result.token };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(session));
       onEnter(session, result.room);
@@ -344,7 +404,15 @@ function Home({
         <span className="eyebrow">Köyün üstüne sessizlik çöktü</span>
         <h1>Gündüz yüz yüze.<br /><span style={{ color: "var(--gold)" }}>Gece herkes kendi ekranında.</span></h1>
         <p className="lead">Telefonuna bakmak seni ele vermez. Herkes aynı hasat oyununu oynarken roller ve gizli seçimler yalnızca sahibine görünür.</p>
-        <DayNightScene scene="morning" sound={false} className="home-scene" style={{ height: 132 }} />
+        <DayNightScene scene="morning" sound={false} className="home-scene" style={{ height: 180 }}>
+          <VillageCharacters />
+        </DayNightScene>
+        <section className="panel panel-pad avatar-choice-panel">
+          <div className="panel-heading">
+            <div><h2>Karakterini seç</h2><p className="note">Bu görünüm rolünden bağımsızdır; diğer oyuncuların listesinde adınla birlikte görünür.</p></div>
+          </div>
+          <AvatarPicker value={avatar} onChange={setAvatar} />
+        </section>
         <div className="home-grid">
           <section className="panel panel-pad">
             <div className="panel-heading"><h2>Yeni bir köy kur</h2><span className="tag">ODA KURUCU</span></div>
@@ -501,15 +569,22 @@ function RoomScreen({
   }
 
   const timeLeft = room.deadline ? Math.max(0, Math.ceil((room.deadline - now) / 1000)) : 0;
+  const nightElapsedSeconds = room.phase === "NIGHT" ? room.settings.nightSeconds - timeLeft : 0;
+  const miniGameStart = Math.min(5, room.settings.nightSeconds);
+  const miniGameEnd = Math.min(room.settings.nightSeconds, miniGameStart + 13);
+  const miniGameActive = room.phase === "NIGHT" &&
+    nightElapsedSeconds >= miniGameStart &&
+    nightElapsedSeconds < miniGameEnd;
+  const miniGameElapsedMs = Math.max(0, (nightElapsedSeconds - miniGameStart) * 1000);
+  const restingVillage = room.phase === "NIGHT" && nightElapsedSeconds >= miniGameEnd;
   const currentTarget = room.myActionTarget;
-  const nightActionArt = hasNightAction && me.role ? NIGHT_ROLE_ART[me.role] : undefined;
   const title = room.phase === "LOBBY" ? "Köy meydanı"
     : room.phase === "ROLE_REVEAL" ? "Gizli rol kartı"
     : room.phase === "NIGHT" ? "Gece nöbeti"
       : room.phase === "DAY_RESULT" ? "Gün doğdu"
         : room.phase === "VOTING" ? "Meydan oylaması"
           : room.phase === "HUNTER_CHOICE" ? "Avcının son sözü" : "Oyun sona erdi";
-  const scene: Scene = room.phase === "NIGHT" ? "field"
+  const scene: Scene = room.phase === "NIGHT" ? miniGameActive ? "field" : "evening"
     : room.phase === "ROLE_REVEAL" || (room.phase === "GAME_OVER" && room.winner === "VAMPIRES")
       ? "evening" : "morning";
 
@@ -579,15 +654,12 @@ function RoomScreen({
       </>;
     }
     if (room.phase === "NIGHT") {
+      const miniGameTitle = room.farm.mode === "plant" ? "Hasat ekimi"
+        : room.farm.mode === "defend" ? "Kunduz nöbeti" : "Hasat zamanı";
       return <>
         <span className="eyebrow">GECE {room.night} · HERKESİN EKRANI AYNI</span>
-        <h2>Hasat zamanı <span className="timer">· 00:{String(timeLeft).padStart(2, "0")}</span></h2>
-        <p>Tarlayı hasat et. Gece seçimin varsa sağdaki köy kartlarından yap; seçimlerin diğer oyunculara gösterilmez.</p>
-        {nightActionArt && <div className="night-action-art" aria-label="Yalnızca sana gösterilen gece aksiyonu">
-          <PixelImg name={nightActionArt} scale={1} alt="" />
-          <span>Gece aksiyonun yalnızca bu ekranda görünür.</span>
-        </div>}
-        {me.alive && <FieldGame key={room.night} playHarvestSound={room.isHost} onScore={(next) => { void act("score", next); }} />}
+        <h2>{miniGameTitle} <span className="timer">· 00:{String(timeLeft).padStart(2, "0")}</span></h2>
+        <p>İlk 5 saniye akşam sahnesi, ardından 13 saniye ortak mini oyun; son bölümde köy dinlenir. Gece seçimin varsa sağdaki kartlardan yap, işaretler yalnızca sana görünür.</p>
         {hasNightAction && <div className="action-hint">{currentTarget
           ? "Seçimin kaydedildi. Kartında işaretli; başka hedefe dokunarak değiştirebilirsin."
           : "Gece seçimini sağdaki kartlardan yap."}</div>}
@@ -616,11 +688,16 @@ function RoomScreen({
     if (room.phase === "DAY_RESULT") {
       const killed = room.nightResult?.killedPlayerIds.map((id) => room.players.find((player) => player.id === id)?.name).filter(Boolean) ?? [];
       const awardNames = room.nightResult?.awardedPlayerIds.map((id) => room.players.find((player) => player.id === id)?.name).filter(Boolean);
+      const farmSummary = room.farm.mode === "plant"
+        ? `Bu gece ${room.farm.planted} ekin ekildi; ilk gece mini oyunu ek bonus vermez.`
+        : room.farm.mode === "defend"
+          ? `${room.farm.planted} ekinden ${room.farm.protected} tanesi kunduzlardan korundu.`
+          : `${room.farm.protected} korunan ekinden ${room.farm.harvested} tanesi toplandı.`;
       return <>
         <span className="eyebrow">GECE {room.night} SONUCU</span><h2>{killed.length ? `${killed.join(", ")} gece elendi.` : "Bu gece kimse ölmedi."}</h2>
-        {killed.length > 0 && <div className="result-art-row"><span className="fx-pop"><PixelImg name="avatarOlum" scale={1} alt="Ölüm işareti" /></span><span>Gece elenmesi herkese açıklandı.</span></div>}
+        <div className="result-box">{farmSummary}</div>
         {room.nightResult?.saved && <div className="result-box fx-glow">Doktorun koruması saldırıyı engelledi.</div>}
-        {room.nightResult?.garlicSaved && <div className="result-art-row fx-glow"><PixelImg name="avatarSarimsakKorumasi" scale={1} alt="Sarımsak koruması" /><span>Bir köylünün sarımsağı saldırıyı engelledi.</span></div>}
+        {room.nightResult?.garlicSaved && <div className="result-box fx-glow">Sarımsak koruması saldırıyı engelledi.</div>}
         {!room.nightResult?.attackAgreed && <p>Vampirler ortak bir hedefte anlaşamadı.</p>}
         {awardNames?.length ? <div className="result-box">Hasat birincisi: {awardNames.join(", ")} · {room.settings.reward === "garlic" ? "sonraki gece sarımsak koruması kazandı." : "sonraki oylama için +1 oy ağırlığı kazandı."}</div> : null}
         {room.winner ? <div className="result-box">{winnerName}</div> : room.isHost && <div className="room-actions" style={{ padding: "14px 0 0", border: 0 }}><button className="button button-small" onClick={() => void act("start-vote")}>GÜNDÜZ OYLAMASINA GEÇ</button></div>}
@@ -632,7 +709,7 @@ function RoomScreen({
       return <>
         <span className="eyebrow">GÜNDÜZ · {alivePlayers.length} OYUNCU</span><h2>{result ? (eliminated ? `${eliminated.name} köyden kovuldu.` : "Oylama berabere; kimse elenmedi.") : "Kimi köyden kovuyorsun?"}</h2>
         <p>{result ? "Oylar açıklandı. Kurucu yeni geceyi başlatabilir." : me.alive ? (room.hasVoted ? "Oyun kaydedildi. Herkes oy verince sonuç açıklanacak." : "Yandaki yaşayan oyunculardan birine dokunarak oyunu ver.") : "Elendiğin için oy kullanamazsın."}</p>
-        {me.role === "MAYOR" && <div className="night-action-art"><PixelImg name="avatarVali" scale={1} alt="" /><span>Muhtar olarak oyun iki oy ağırlığında.</span></div>}
+        {me.role === "MAYOR" && <div className="action-hint">Muhtar olarak oyun iki oy ağırlığında; rozetin yalnızca kendi ekranında görünür.</div>}
         {result && <div className="vote-list">{Object.entries(result.counts).map(([id, count]) => <span className="vote-pill" key={id}>{room.players.find((player) => player.id === id)?.name}: {count}</span>)}</div>}
         {result && room.winner && <div className="result-box">{winnerName}</div>}
         {result && room.isHost && !room.winner && <div className="room-actions" style={{ padding: "14px 0 0", border: 0 }}><button className="button button-small" onClick={() => void act("next-night")}>GECE {room.night + 1}&apos;E GEÇ</button></div>}
@@ -663,8 +740,22 @@ function RoomScreen({
           scene={scene}
           sound={false}
           className="room-scene"
-          style={{ height: 150, aspectRatio: "16 / 5" }}
-        />
+          style={{ height: "clamp(280px, 46vh, 460px)", aspectRatio: "16 / 8" }}
+        >
+          <VillageCharacters resting={restingVillage} />
+          {miniGameActive && me.alive && <FieldGame
+            key={`${room.night}-${room.farm.mode}`}
+            mode={room.farm.mode}
+            active={miniGameActive}
+            elapsedMs={miniGameElapsedMs}
+            night={room.night}
+            cropCount={room.farm.cropCount}
+            beaverCount={room.farm.beaverCount}
+            score={me.score ?? 0}
+            playHarvestSound={room.isHost}
+            onScore={(next) => { void act("score", next); }}
+          />}
+        </DayNightScene>
         <div className="lobby-header">
           <div><span className="eyebrow">KÖY ODASI</span><div className="room-code">{room.code}</div></div>
           <button className="button button-secondary button-small" onClick={() => void share()}>{copied ? "BAĞLANTI KOPYALANDI" : "DAVET LİNKİNİ KOPYALA"}</button>
@@ -695,14 +786,30 @@ function RoomScreen({
                   : isVampireTeammate ? "VAMPİR TAKIMI"
                     : player.alive ? "KÖY SAKİNİ" : "ELENDİ";
                 let mark = isVampireTeammate ? "🦇" : "";
-                if (room.phase === "NIGHT" && me.role === "VAMPIRE" && count > 0) mark = count > 1 ? `🦇×${count}` : "🦇";
-                if (room.phase === "NIGHT" && selected) mark = me.role === "DOCTOR" ? "✚" : me.role === "SEER" ? "◉" : me.role === "WITCH" ? (witchMode === "heal" ? "+" : "☠") : "🦇";
                 if (room.phase === "VOTING" && selected) mark = "✓";
                 if (room.phase === "HUNTER_CHOICE" && selected) mark = "✦";
+                const actionArt = room.phase === "NIGHT" && me.role === "VAMPIRE" && count > 0
+                  ? "avatarOldur"
+                  : room.phase === "NIGHT" && selected
+                    ? me.role === "DOCTOR" ? "avatarKoru"
+                      : me.role === "SEER" ? "avatarGozcu"
+                        : me.role === "WITCH" ? "avatarCadi" : undefined
+                    : undefined;
                 const publicDeath = room.phase === "DAY_RESULT" && room.nightResult?.killedPlayerIds.includes(player.id) === true;
-                return <PlayerCard key={player.id} player={player} selected={selected} mark={mark} detail={detail} publicDeath={publicDeath} onClick={actionable
+                return <PlayerCard
+                  key={player.id}
+                  player={player}
+                  selected={selected}
+                  mark={mark}
+                  detail={detail}
+                  publicDeath={publicDeath}
+                  actionArt={actionArt}
+                  garlic={player.id === me.id && player.garlic > 0}
+                  mayor={room.phase === "VOTING" && player.id === room.myVoteTarget && me.role === "MAYOR"}
+                  onClick={actionable
                   ? () => choosePlayer(player.id)
-                  : undefined} />;
+                  : undefined}
+                />;
               })}
             </div>
             <div className="invite-row">

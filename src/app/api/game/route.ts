@@ -22,11 +22,16 @@ export async function POST(request: Request) {
         doctorCount: Number(body.doctorCount),
         reward: body.reward as Reward,
         isPro: Boolean(body.isPro),
+        avatar: typeof body.avatar === "string" ? body.avatar : undefined,
       });
       return NextResponse.json(result);
     }
     if (body.action === "join") {
-      return NextResponse.json(await joinGameRoom(String(body.code ?? ""), String(body.name ?? "")));
+      return NextResponse.json(await joinGameRoom(
+        String(body.code ?? ""),
+        String(body.name ?? ""),
+        typeof body.avatar === "string" ? body.avatar : undefined,
+      ));
     }
     if (body.action === "read") {
       return NextResponse.json(await readGameRoom(String(body.code ?? ""), String(body.token ?? "")));

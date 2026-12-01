@@ -2,7 +2,9 @@
 
 import { useRef, useState } from "react";
 import type { PlayerView, Role } from "@/lib/game";
-import { avatarAsset, cosmeticLayers, PIXEL_ASSETS, pixelAssetUrl, roleCardAsset } from "@/lib/pixel-assets";
+import { PLAYER_AVATARS } from "@/lib/player-avatars";
+import { asset } from "@/lib/game-assets";
+import { cosmeticLayers, PIXEL_ASSETS, pixelAssetUrl, roleCardAsset } from "@/lib/pixel-assets";
 import { PixelArtImage } from "@/components/pixel-art-image";
 
 export const ROLE_NAMES: Record<Role, string> = {
@@ -36,25 +38,88 @@ const PALETTES = [
 ];
 
 const AVATAR_PIXELS = [
-  0, 1, 1, 1, 0,
-  1, 1, 1, 1, 1,
-  1, 2, 1, 2, 1,
-  0, 1, 3, 1, 0,
-  0, 0, 2, 0, 0,
+  [0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 2, 1, 2, 1, 0, 1, 3, 1, 0, 0, 0, 2, 0, 0],
+  [1, 1, 1, 1, 1, 1, 2, 1, 2, 1, 1, 1, 1, 1, 1, 0, 1, 3, 1, 0, 0, 1, 2, 1, 0],
+  [0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 2, 1, 1, 1, 2, 0, 1, 3, 1, 0, 0, 1, 2, 1, 0],
+  [1, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1, 2, 1, 2, 1, 0, 1, 3, 1, 0, 0, 0, 2, 0, 0],
+  [0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 2, 1, 2, 1, 1, 1, 3, 1, 1, 0, 0, 2, 0, 0],
 ];
 
-export function PlayerAvatar({ player, effectClass = "" }: { player: PlayerView; effectClass?: string }) {
-  const colors = PALETTES[((player.cosmetics.palette % PALETTES.length) + PALETTES.length) % PALETTES.length];
+const AVATAR_LABELS = ["Ekinci", "Oduncu", "Gezgin", "Bekçi", "Şifacı"];
+
+function PixelVillager({ avatar, palette, className = "" }: {
+  avatar: string;
+  palette: number;
+  className?: string;
+}) {
+  const colors = PALETTES[((palette % PALETTES.length) + PALETTES.length) % PALETTES.length];
+  const avatarIndex = Math.max(0, PLAYER_AVATARS.findIndex((item) => item === avatar));
+  const pixels = AVATAR_PIXELS[avatarIndex] ?? AVATAR_PIXELS[0];
+
+  return (
+    <span className={`avatar-placeholder ${className}`.trim()} aria-hidden="true">
+      {pixels.map((color, index) => (
+        <span key={index} style={{ backgroundColor: color ? colors[color - 1] : "transparent" }} />
+      ))}
+    </span>
+  );
+}
+
+export function AvatarPicker({ value, onChange }: { value: string; onChange: (avatar: string) => void }) {
+  return (
+    <div className="avatar-picker" role="radiogroup" aria-label="Köylü karakterini seç">
+      {PLAYER_AVATARS.map((avatar, index) => (
+        <button
+          key={avatar}
+          type="button"
+          className={`avatar-option${value === avatar ? " selected" : ""}`}
+          role="radio"
+          aria-checked={value === avatar}
+          onClick={() => onChange(avatar)}
+        >
+          <span className="avatar-option-sprite">
+            <PixelVillager avatar={avatar} palette={index} />
+          </span>
+          <span>{AVATAR_LABELS[index]}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function VillageCharacters({ resting = false }: { resting?: boolean }) {
+  return (
+    <div className={`village-npcs${resting ? " resting" : ""}`} aria-hidden="true">
+      {PLAYER_AVATARS.slice(1, 4).map((avatar, index) => (
+        <span className={`village-npc village-npc-${index + 1}`} key={avatar}>
+          <span className="village-npc-sprite">
+            <PixelVillager avatar={avatar} palette={index} />
+          </span>
+          {resting && <span className="village-npc-sleep">Zz</span>}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+export function PlayerAvatar({
+  player,
+  effectClass = "",
+  actionArt,
+  garlic = false,
+  mayor = false,
+}: {
+  player: PlayerView;
+  effectClass?: string;
+  actionArt?: string;
+  garlic?: boolean;
+  mayor?: boolean;
+}) {
   const layers = cosmeticLayers(player.cosmetics);
 
   return (
     <span className={`avatar pixel-art-surface${player.alive ? "" : " avatar-dead"}${effectClass ? ` ${effectClass}` : ""}`} aria-hidden="true">
-      <span className="avatar-placeholder">
-        {AVATAR_PIXELS.map((color, index) => (
-          <span key={index} style={{ backgroundColor: color ? colors[color - 1] : "transparent" }} />
-        ))}
-      </span>
-      <PixelArtImage src={avatarAsset(player.cosmetics.avatar)} alt="" className="avatar-base-image" width={48} height={48} />
+      <PixelVillager avatar={player.cosmetics.avatar} palette={player.cosmetics.palette} />
       {layers.map((layer) => (
         <PixelArtImage
           key={layer.slot}
@@ -68,19 +133,19 @@ export function PlayerAvatar({ player, effectClass = "" }: { player: PlayerView;
       ))}
       {!player.alive && <span className="death-art-overlay">
         <PixelArtImage
-          src={pixelAssetUrl(PIXEL_ASSETS.death.overlay)}
+          src={asset("avatarOlum")}
           alt=""
           className="death-art-image"
           fill
           sizes="48px"
           fallback={<PixelArtImage
-            src={pixelAssetUrl(PIXEL_ASSETS.death.ghost)}
+            src={pixelAssetUrl(PIXEL_ASSETS.death.overlay)}
             alt=""
             className="death-art-image"
             fill
             sizes="48px"
             fallback={<PixelArtImage
-              src={pixelAssetUrl(PIXEL_ASSETS.death.grave)}
+              src={pixelAssetUrl(PIXEL_ASSETS.death.ghost)}
               alt=""
               className="death-art-image"
               fill
@@ -89,6 +154,15 @@ export function PlayerAvatar({ player, effectClass = "" }: { player: PlayerView;
             />}
           />}
         />
+      </span>}
+      {actionArt && <span className="avatar-action-overlay">
+        <PixelArtImage src={asset(actionArt)} alt="" width={16} height={16} fallback={<span>✦</span>} />
+      </span>}
+      {garlic && <span className="avatar-garlic-overlay">
+        <PixelArtImage src={asset("avatarSarimsakKorumasi")} alt="" width={16} height={16} />
+      </span>}
+      {mayor && <span className="avatar-mayor-overlay">
+        <PixelArtImage src={asset("avatarVali")} alt="" width={16} height={16} />
       </span>}
     </span>
   );

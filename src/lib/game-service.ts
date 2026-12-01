@@ -7,8 +7,9 @@ export interface GameService {
     doctorCount: number;
     reward: Reward;
     isPro: boolean;
+    avatar?: string;
   }): Promise<{ token: string; room: RoomView }>;
-  joinRoom(code: string, name: string): Promise<{ token: string; room: RoomView }>;
+  joinRoom(code: string, name: string, avatar?: string): Promise<{ token: string; room: RoomView }>;
   readRoom(code: string, token: string): Promise<RoomView>;
   act(code: string, token: string, action: string, value?: string | number): Promise<RoomView>;
   closeRoom(code: string, token: string): Promise<void>;
@@ -28,7 +29,7 @@ async function post(body: Record<string, unknown>) {
 
 export const httpGameService: GameService = {
   createRoom: (input) => post({ action: "create", ...input }),
-  joinRoom: (code, name) => post({ action: "join", code, name }),
+  joinRoom: (code, name, avatar) => post({ action: "join", code, name, avatar }),
   readRoom: (code, token) => post({ action: "read", code, token }),
   act: (code, token, action, value) => post({ action, code, token, value }),
   closeRoom: async (code, token) => { await post({ action: "close-room", code, token }); },
