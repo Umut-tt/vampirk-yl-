@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import "@/components/game-fx.css";
 
 export const metadata: Metadata = {
   title: "Vampir Köylü — Gece nöbeti",

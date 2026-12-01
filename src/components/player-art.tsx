@@ -43,12 +43,12 @@ const AVATAR_PIXELS = [
   0, 0, 2, 0, 0,
 ];
 
-export function PlayerAvatar({ player }: { player: PlayerView }) {
+export function PlayerAvatar({ player, effectClass = "" }: { player: PlayerView; effectClass?: string }) {
   const colors = PALETTES[((player.cosmetics.palette % PALETTES.length) + PALETTES.length) % PALETTES.length];
   const layers = cosmeticLayers(player.cosmetics);
 
   return (
-    <span className={`avatar pixel-art-surface${player.alive ? "" : " avatar-dead"}`} aria-hidden="true">
+    <span className={`avatar pixel-art-surface${player.alive ? "" : " avatar-dead"}${effectClass ? ` ${effectClass}` : ""}`} aria-hidden="true">
       <span className="avatar-placeholder">
         {AVATAR_PIXELS.map((color, index) => (
           <span key={index} style={{ backgroundColor: color ? colors[color - 1] : "transparent" }} />

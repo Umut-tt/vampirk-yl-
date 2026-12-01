@@ -1,14 +1,19 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { ExtraRole, PlayerView, Reward, RoomView } from "@/lib/game";
+import type { ExtraRole, PlayerView, Reward, Role, RoomView } from "@/lib/game";
 import { httpGameService } from "@/lib/game-service";
 import { QRCodeSVG } from "qrcode.react";
-import { GarlicArtwork, PlayerAvatar, RoleRevealCard, ROLE_NAMES, VillageScene } from "@/components/player-art";
+import { GarlicArtwork, PlayerAvatar, ROLE_NAMES } from "@/components/player-art";
 import { PIXEL_ASSETS, pixelAssetUrl } from "@/lib/pixel-assets";
 import { subscribeToRoom } from "@/lib/supabase-browser";
 import { NarratorAudioManager } from "@/lib/narrator-audio";
 import type { NarratorCue } from "@/lib/narrator-assets";
+import { CropGrow } from "@/components/CropGrow";
+import { DayNightScene, type Scene } from "@/components/DayNightScene";
+import { FlipCard } from "@/components/FlipCard";
+import { PixelImg } from "@/components/PixelImg";
+import { sfx } from "@/lib/sfx";
 
 const STORAGE_KEY = "vampir-koylu-session";
 type SavedSession = { code: string; token: string };
@@ -26,62 +31,125 @@ function PlayerCard({
   selected,
   mark,
   detail,
+  publicDeath = false,
   onClick,
 }: {
   player: PlayerView;
   selected?: boolean;
   mark?: string;
   detail?: string;
+  publicDeath?: boolean;
   onClick?: () => void;
 }) {
   return (
     <div
-      className={`player-card${player.alive ? "" : " dead"}${onClick ? " selectable" : ""}${selected ? " selected" : ""}`}
+      className={`player-card${player.alive ? "" : " dead"}${onClick ? " selectable" : ""}${selected ? " selected" : ""}${publicDeath ? " fx-shake" : ""}`}
       onClick={onClick}
       role={onClick ? "button" : undefined}
       tabIndex={onClick ? 0 : undefined}
       onKeyDown={onClick ? (event) => { if (event.key === "Enter" || event.key === " ") onClick(); } : undefined}
     >
-      <PlayerAvatar player={player} />
+      <PlayerAvatar player={player} effectClass={publicDeath ? "fx-death" : ""} />
       <div style={{ minWidth: 0 }}>
         <span className="player-name">{player.name}</span>
         <span className="player-meta">{detail ?? (player.alive ? "KÖY SAKİNİ" : "ELENDİ")}</span>
       </div>
       {mark && <span className="player-mark">{mark}</span>}
+      {publicDeath && <span className="fx-blood" />}
     </div>
   );
 }
 
+function SoundToggle({ muted, onToggle }: { muted: boolean; onToggle: () => void }) {
+  return (
+    <button
+      className="button button-secondary button-small sound-toggle"
+      type="button"
+      aria-label={muted ? "Ses efektlerini aç" : "Ses efektlerini kapat"}
+      aria-pressed={muted}
+      title={muted ? "Ses efektlerini aç" : "Ses efektlerini kapat"}
+      onClick={onToggle}
+    >
+      {muted ? "🔇" : "🔊"}
+    </button>
+  );
+}
+
+const NIGHT_ROLE_ART: Partial<Record<Role, string>> = {
+  VAMPIRE: "avatarOldur",
+  DOCTOR: "avatarKoru",
+  SEER: "avatarGozcu",
+  WITCH: "avatarCadi",
+};
+
 function NarratorControl({ room }: { room: RoomView }) {
   const [prepared, setPrepared] = useState(false);
   const manager = useRef<NarratorAudioManager | null>(null);
-  const previousCueKey = useRef<string | null>(null);
+  const previousPhase = useRef<RoomView["phase"] | null>(null);
+  const previousDeaths = useRef("");
+  const resultTimer = useRef<number | null>(null);
   manager.current ??= new NarratorAudioManager();
 
   useEffect(() => {
-    if (!room.isHost || !prepared) return;
-    const cueKey = `${room.phase}:${room.night}:${room.nightResult?.killedPlayerIds.join(",") ?? ""}`;
-    if (previousCueKey.current === null) {
-      previousCueKey.current = cueKey;
+    if (!room.isHost) return;
+    const deaths = room.players.filter((player) => !player.alive).map((player) => player.id).sort().join(",");
+    const oldPhase = previousPhase.current;
+    const phaseChanged = oldPhase !== null && oldPhase !== room.phase;
+    const deathsChanged = previousDeaths.current !== deaths;
+    if (oldPhase === null) {
+      previousPhase.current = room.phase;
+      previousDeaths.current = deaths;
+      if (phaseChanged && resultTimer.current !== null) {
+        window.clearTimeout(resultTimer.current);
+        resultTimer.current = null;
+      }
       return;
     }
-    if (previousCueKey.current === cueKey) return;
-    previousCueKey.current = cueKey;
+    previousPhase.current = room.phase;
+    previousDeaths.current = deaths;
+    if (!phaseChanged && !(room.phase === "HUNTER_CHOICE" && deathsChanged)) return;
 
     let cue: NarratorCue | null = null;
-    if (room.phase === "ROLE_REVEAL") cue = "roleReveal";
-    else if (room.phase === "NIGHT") cue = "night";
-    else if (room.phase === "DAY_RESULT") {
+    if (phaseChanged && room.phase === "ROLE_REVEAL") cue = "roleReveal";
+    else if (phaseChanged && room.phase === "NIGHT") cue = "night";
+    else if (phaseChanged && room.phase === "DAY_RESULT") {
       cue = room.nightResult?.saved || room.nightResult?.garlicSaved
         ? "daySaved"
         : room.nightResult?.attackAgreed ? "day" : "dayQuiet";
-    } else if (room.phase === "VOTING") cue = "voting";
-    else if (room.phase === "HUNTER_CHOICE") cue = "hunterChoice";
-    else if (room.phase === "GAME_OVER") cue = "gameOver";
-    if (cue) manager.current?.play(cue);
+    } else if (phaseChanged && room.phase === "VOTING") cue = "voting";
+    else if (phaseChanged && room.phase === "HUNTER_CHOICE") cue = "hunterChoice";
+    else if (phaseChanged && room.phase === "GAME_OVER") cue = "gameOver";
+    if (prepared && cue) manager.current?.play(cue, (playing) => sfx.setDucked(playing));
+
+    if (phaseChanged && room.phase === "NIGHT") sfx.play("night");
+    if (phaseChanged && room.phase === "DAY_RESULT") {
+      sfx.play("dawn");
+      const result = room.nightResult;
+      const resultSound = result?.saved || result?.garlicSaved
+        ? "protect"
+        : result?.killedPlayerIds.length ? "kill" : null;
+      if (resultSound) {
+        resultTimer.current = window.setTimeout(() => {
+          resultTimer.current = null;
+          sfx.play(resultSound);
+        }, 1000);
+      }
+    } else if (phaseChanged && room.phase === "GAME_OVER") {
+      if (oldPhase === "HUNTER_CHOICE" && deathsChanged) sfx.play("kill");
+      sfx.play("win");
+    } else if (
+      (room.phase === "HUNTER_CHOICE" && !phaseChanged && deathsChanged) ||
+      (phaseChanged && oldPhase === "HUNTER_CHOICE" && room.phase !== "DAY_RESULT" && deathsChanged)
+    ) {
+      sfx.play("kill");
+    }
   }, [prepared, room]);
 
-  useEffect(() => () => manager.current?.stop(), []);
+  useEffect(() => () => {
+    manager.current?.stop();
+    if (resultTimer.current !== null) window.clearTimeout(resultTimer.current);
+    sfx.setDucked(false);
+  }, []);
 
   if (!room.isHost) return null;
   return (
@@ -90,7 +158,6 @@ function NarratorControl({ room }: { room: RoomView }) {
       type="button"
       onClick={async () => {
         await manager.current?.prepare();
-        previousCueKey.current = `${room.phase}:${room.night}:${room.nightResult?.killedPlayerIds.join(",") ?? ""}`;
         setPrepared(true);
       }}
     >
@@ -99,7 +166,10 @@ function NarratorControl({ room }: { room: RoomView }) {
   );
 }
 
-function FieldGame({ onScore }: { onScore: (score: number) => void }) {
+function FieldGame({ onScore, playHarvestSound }: {
+  onScore: (score: number) => void;
+  playHarvestSound: boolean;
+}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [score, setScore] = useState(0);
   const crops = useMemo(() => [
@@ -184,7 +254,10 @@ function FieldGame({ onScore }: { onScore: (score: number) => void }) {
     const next = score + 1;
     setScore(next);
     onScore(next);
+    if (playHarvestSound) sfx.play("harvest");
   }
+  const cropStage = Math.min(score, 4) as 0 | 1 | 2 | 3 | 4;
+  const beaver = score === 0 ? "kudnuz" : score % 2 ? "kacanKunduz" : "vurulmusKundur";
   return (
     <div className="canvas-wrap">
       <canvas
@@ -199,11 +272,33 @@ function FieldGame({ onScore }: { onScore: (score: number) => void }) {
         <span className="score-chip">HASAT: {score}</span>
         <span className="mini-label">EKİNLERE DOKUN, GECE NÖBETİNİ GÜÇLENDİR</span>
       </div>
+      <div className="field-kit-strip" aria-label="Hasat animasyonları">
+        <div className="field-kit-sprite"><CropGrow stage={cropStage} scale={1} /></div>
+        <div className="field-kit-sprite"><PixelImg name={score === 0 ? "ekinAnimasyon" : "ekinTopla"} scale={1} alt="" /></div>
+        <div className="field-kit-sprite">
+          <span key={score} className={score > 0 ? "fx-pop" : ""}>
+            <PixelImg name={score === 0 ? "orak" : "orakAnimasyon"} scale={1} alt="" />
+          </span>
+        </div>
+        <div className="field-kit-sprite">
+          <span key={beaver} className={score > 0 ? "fx-float" : ""}>
+            <PixelImg name={beaver} scale={1} alt="" />
+          </span>
+        </div>
+      </div>
     </div>
   );
 }
 
-function Home({ onEnter }: { onEnter: (session: SavedSession, room: RoomView) => void }) {
+function Home({
+  onEnter,
+  muted,
+  onToggleMute,
+}: {
+  onEnter: (session: SavedSession, room: RoomView) => void;
+  muted: boolean;
+  onToggleMute: () => void;
+}) {
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
   const [vampires, setVampires] = useState(1);
@@ -238,11 +333,18 @@ function Home({ onEnter }: { onEnter: (session: SavedSession, room: RoomView) =>
 
   return (
     <main className="app-shell">
-      <header className="topbar"><div className="brand"><span className="brand-mark">✦</span><strong>VAMPİR KÖYLÜ</strong></div><span className="top-label">MASA BAŞI / GECE NÖBETİ</span></header>
+      <header className="topbar">
+        <div className="brand"><span className="brand-mark">✦</span><strong>VAMPİR KÖYLÜ</strong></div>
+        <div className="home-header-actions">
+          <SoundToggle muted={muted} onToggle={onToggleMute} />
+          <span className="top-label">MASA BAŞI / GECE NÖBETİ</span>
+        </div>
+      </header>
       <div className="main-wrap">
         <span className="eyebrow">Köyün üstüne sessizlik çöktü</span>
         <h1>Gündüz yüz yüze.<br /><span style={{ color: "var(--gold)" }}>Gece herkes kendi ekranında.</span></h1>
         <p className="lead">Telefonuna bakmak seni ele vermez. Herkes aynı hasat oyununu oynarken roller ve gizli seçimler yalnızca sahibine görünür.</p>
+        <DayNightScene scene="morning" sound={false} className="home-scene" style={{ height: 132 }} />
         <div className="home-grid">
           <section className="panel panel-pad">
             <div className="panel-heading"><h2>Yeni bir köy kur</h2><span className="tag">ODA KURUCU</span></div>
@@ -272,7 +374,7 @@ function Home({ onEnter }: { onEnter: (session: SavedSession, room: RoomView) =>
             <div className="join-box"><span className="mini-label">GİZLİLİK</span><p className="note">Roller ve gece seçimleri sunucuda tutulur. Diğer oyuncular yalnızca oyun fazı sonuçlandığında gerekli bilgileri görür.</p></div>
           </section>
         </div>
-        <p className="footer-note">MVP · Gece süresi 30 sn · Aynı bağlantıdaki cihazlar arası eşitleme açık · Sunucu belleğinde oda durumu</p>
+        <p className="footer-note">MVP · Gece süresi 30 sn · Aynı odadaki cihazlar eşitlenir · Ses tercihi bu cihazda saklanır</p>
       </div>
     </main>
   );
@@ -283,11 +385,15 @@ function RoomScreen({
   room,
   setRoom,
   leave,
+  muted,
+  onToggleMute,
 }: {
   session: SavedSession;
   room: RoomView;
   setRoom: (room: RoomView) => void;
   leave: () => void;
+  muted: boolean;
+  onToggleMute: () => void;
 }) {
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
@@ -365,6 +471,8 @@ function RoomScreen({
     setError("");
     try {
       setRoom(await httpGameService.act(room.code, session.token, action, value));
+      if (action === "night-action" || action === "witch-heal" || action === "witch-poison") sfx.secret();
+      if (action === "vote") sfx.play("vote");
       return true;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "İşlem tamamlanamadı.");
@@ -394,12 +502,16 @@ function RoomScreen({
 
   const timeLeft = room.deadline ? Math.max(0, Math.ceil((room.deadline - now) / 1000)) : 0;
   const currentTarget = room.myActionTarget;
+  const nightActionArt = hasNightAction && me.role ? NIGHT_ROLE_ART[me.role] : undefined;
   const title = room.phase === "LOBBY" ? "Köy meydanı"
     : room.phase === "ROLE_REVEAL" ? "Gizli rol kartı"
     : room.phase === "NIGHT" ? "Gece nöbeti"
       : room.phase === "DAY_RESULT" ? "Gün doğdu"
         : room.phase === "VOTING" ? "Meydan oylaması"
           : room.phase === "HUNTER_CHOICE" ? "Avcının son sözü" : "Oyun sona erdi";
+  const scene: Scene = room.phase === "NIGHT" ? "field"
+    : room.phase === "ROLE_REVEAL" || (room.phase === "GAME_OVER" && room.winner === "VAMPIRES")
+      ? "evening" : "morning";
 
   const winnerName = room.winner === "VILLAGERS" ? "Köylüler kazandı"
     : room.winner === "VAMPIRES" ? "Vampirler kazandı"
@@ -456,7 +568,7 @@ function RoomScreen({
         <span className="eyebrow">GİZLİ AÇILIŞ · {room.roleRevealReadyCount}/{room.players.length} HAZIR</span>
         <h2>Rolünü sessizce öğren</h2>
         <p>Telefonunu masada gizle. Kartı basılı tutarak rolünü ve görevini gör. Diğer oyuncular senin rol kartına erişemez.</p>
-        {me.role && <RoleRevealCard key={me.role} role={me.role} onSeen={() => setRoleViewed(true)} />}
+        {me.role && <FlipCard key={me.role} role={me.role} onReveal={() => setRoleViewed(true)} />}
         <div className="game-actions role-ready-actions">
           <button className="button button-small" disabled={!roleViewed || room.meReady} onClick={() => void act("role-ready")}>
             {room.meReady ? "HAZIRSIN ✓" : "HAZIRIM"}
@@ -471,8 +583,11 @@ function RoomScreen({
         <span className="eyebrow">GECE {room.night} · HERKESİN EKRANI AYNI</span>
         <h2>Hasat zamanı <span className="timer">· 00:{String(timeLeft).padStart(2, "0")}</span></h2>
         <p>Tarlayı hasat et. Gece seçimin varsa sağdaki köy kartlarından yap; seçimlerin diğer oyunculara gösterilmez.</p>
-        <VillageScene time="night" />
-        {me.alive && <FieldGame key={room.night} onScore={(next) => { void act("score", next); }} />}
+        {nightActionArt && <div className="night-action-art" aria-label="Yalnızca sana gösterilen gece aksiyonu">
+          <PixelImg name={nightActionArt} scale={1} alt="" />
+          <span>Gece aksiyonun yalnızca bu ekranda görünür.</span>
+        </div>}
+        {me.alive && <FieldGame key={room.night} playHarvestSound={room.isHost} onScore={(next) => { void act("score", next); }} />}
         {hasNightAction && <div className="action-hint">{currentTarget
           ? "Seçimin kaydedildi. Kartında işaretli; başka hedefe dokunarak değiştirebilirsin."
           : "Gece seçimini sağdaki kartlardan yap."}</div>}
@@ -503,9 +618,9 @@ function RoomScreen({
       const awardNames = room.nightResult?.awardedPlayerIds.map((id) => room.players.find((player) => player.id === id)?.name).filter(Boolean);
       return <>
         <span className="eyebrow">GECE {room.night} SONUCU</span><h2>{killed.length ? `${killed.join(", ")} gece elendi.` : "Bu gece kimse ölmedi."}</h2>
-        <VillageScene time="day" />
-        {room.nightResult?.saved && <p>Doktorun koruması saldırıyı engelledi.</p>}
-        {room.nightResult?.garlicSaved && <div className="garlic-inventory"><GarlicArtwork shield />Bir köylünün sarımsağı saldırıyı engelledi.</div>}
+        {killed.length > 0 && <div className="result-art-row"><span className="fx-pop"><PixelImg name="avatarOlum" scale={1} alt="Ölüm işareti" /></span><span>Gece elenmesi herkese açıklandı.</span></div>}
+        {room.nightResult?.saved && <div className="result-box fx-glow">Doktorun koruması saldırıyı engelledi.</div>}
+        {room.nightResult?.garlicSaved && <div className="result-art-row fx-glow"><PixelImg name="avatarSarimsakKorumasi" scale={1} alt="Sarımsak koruması" /><span>Bir köylünün sarımsağı saldırıyı engelledi.</span></div>}
         {!room.nightResult?.attackAgreed && <p>Vampirler ortak bir hedefte anlaşamadı.</p>}
         {awardNames?.length ? <div className="result-box">Hasat birincisi: {awardNames.join(", ")} · {room.settings.reward === "garlic" ? "sonraki gece sarımsak koruması kazandı." : "sonraki oylama için +1 oy ağırlığı kazandı."}</div> : null}
         {room.winner ? <div className="result-box">{winnerName}</div> : room.isHost && <div className="room-actions" style={{ padding: "14px 0 0", border: 0 }}><button className="button button-small" onClick={() => void act("start-vote")}>GÜNDÜZ OYLAMASINA GEÇ</button></div>}
@@ -517,6 +632,7 @@ function RoomScreen({
       return <>
         <span className="eyebrow">GÜNDÜZ · {alivePlayers.length} OYUNCU</span><h2>{result ? (eliminated ? `${eliminated.name} köyden kovuldu.` : "Oylama berabere; kimse elenmedi.") : "Kimi köyden kovuyorsun?"}</h2>
         <p>{result ? "Oylar açıklandı. Kurucu yeni geceyi başlatabilir." : me.alive ? (room.hasVoted ? "Oyun kaydedildi. Herkes oy verince sonuç açıklanacak." : "Yandaki yaşayan oyunculardan birine dokunarak oyunu ver.") : "Elendiğin için oy kullanamazsın."}</p>
+        {me.role === "MAYOR" && <div className="night-action-art"><PixelImg name="avatarVali" scale={1} alt="" /><span>Muhtar olarak oyun iki oy ağırlığında.</span></div>}
         {result && <div className="vote-list">{Object.entries(result.counts).map(([id, count]) => <span className="vote-pill" key={id}>{room.players.find((player) => player.id === id)?.name}: {count}</span>)}</div>}
         {result && room.winner && <div className="result-box">{winnerName}</div>}
         {result && room.isHost && !room.winner && <div className="room-actions" style={{ padding: "14px 0 0", border: 0 }}><button className="button button-small" onClick={() => void act("next-night")}>GECE {room.night + 1}&apos;E GEÇ</button></div>}
@@ -525,6 +641,7 @@ function RoomScreen({
     }
     return <>
       <span className="eyebrow">OYUN BİTTİ</span><h2>{winnerName}</h2>
+      <div className="game-over-art fx-pop"><PixelImg name={room.winner === "VAMPIRES" ? "kartVampir" : room.winner === "JESTER" ? "kartSoytari" : "kartKoylu"} scale={1} alt="Kazanan tarafın rol kartı" /></div>
       <p>Roller açığa çıktı. Oda koduyla yeni bir oyun kurabilirsiniz.</p>
       <div className="vote-list">{room.players.map((player) => <span className="vote-pill" key={player.id}>{player.name}: {player.role}</span>)}</div>
     </>;
@@ -536,11 +653,18 @@ function RoomScreen({
         <div className="brand"><span className="brand-mark">✦</span><strong>VAMPİR KÖYLÜ</strong></div>
         <div className="topbar-room-actions">
           <NarratorControl room={room} />
+          <SoundToggle muted={muted} onToggle={onToggleMute} />
           {room.isHost && <button className="button button-secondary button-small" onClick={() => void closeRoom()}>ODAYI KAPAT</button>}
           <button className="button button-secondary button-small" onClick={leave}>ODADAN AYRIL</button>
         </div>
       </header>
       <div className="main-wrap">
+        <DayNightScene
+          scene={scene}
+          sound={false}
+          className="room-scene"
+          style={{ height: 150, aspectRatio: "16 / 5" }}
+        />
         <div className="lobby-header">
           <div><span className="eyebrow">KÖY ODASI</span><div className="room-code">{room.code}</div></div>
           <button className="button button-secondary button-small" onClick={() => void share()}>{copied ? "BAĞLANTI KOPYALANDI" : "DAVET LİNKİNİ KOPYALA"}</button>
@@ -575,7 +699,8 @@ function RoomScreen({
                 if (room.phase === "NIGHT" && selected) mark = me.role === "DOCTOR" ? "✚" : me.role === "SEER" ? "◉" : me.role === "WITCH" ? (witchMode === "heal" ? "+" : "☠") : "🦇";
                 if (room.phase === "VOTING" && selected) mark = "✓";
                 if (room.phase === "HUNTER_CHOICE" && selected) mark = "✦";
-                return <PlayerCard key={player.id} player={player} selected={selected} mark={mark} detail={detail} onClick={actionable
+                const publicDeath = room.phase === "DAY_RESULT" && room.nightResult?.killedPlayerIds.includes(player.id) === true;
+                return <PlayerCard key={player.id} player={player} selected={selected} mark={mark} detail={detail} publicDeath={publicDeath} onClick={actionable
                   ? () => choosePlayer(player.id)
                   : undefined} />;
               })}
@@ -612,6 +737,35 @@ export default function HomePage() {
   const [room, setRoom] = useState<RoomView | null>(null);
   const [loading, setLoading] = useState(true);
   const [sessionError, setSessionError] = useState("");
+  const [muted, setMuted] = useState(false);
+  const audioUnlocked = useRef(false);
+
+  useEffect(() => {
+    setMuted(sfx.isMuted());
+  }, []);
+
+  const unlockSound = useCallback(() => {
+    if (audioUnlocked.current) return;
+    audioUnlocked.current = true;
+    sfx.unlock();
+    setMuted(sfx.isMuted());
+  }, []);
+
+  useEffect(() => {
+    const onPointerDown = () => unlockSound();
+    const onKeyDown = () => unlockSound();
+    const onClick = (event: MouseEvent) => {
+      if (event.target instanceof Element && event.target.closest("button")) sfx.play("click");
+    };
+    window.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    document.addEventListener("click", onClick, true);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("click", onClick, true);
+    };
+  }, [unlockSound]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -652,7 +806,22 @@ export default function HomePage() {
     setRoom(null);
   };
 
+  const toggleMute = () => {
+    const next = !sfx.isMuted();
+    sfx.setMuted(next);
+    setMuted(next);
+  };
+
   if (loading) return <div className="loading">Köy meydanı açılıyor…</div>;
-  if (session && room) return <RoomScreen session={session} room={room} setRoom={setRoom} leave={leave} />;
-  return <><Home onEnter={enter} />{sessionError && <div style={{ position: "fixed", bottom: 12, left: 12 }} className="toast">{sessionError}</div>}</>;
+  if (session && room) {
+    return <RoomScreen
+      session={session}
+      room={room}
+      setRoom={setRoom}
+      leave={leave}
+      muted={muted}
+      onToggleMute={toggleMute}
+    />;
+  }
+  return <><Home onEnter={enter} muted={muted} onToggleMute={toggleMute} />{sessionError && <div style={{ position: "fixed", bottom: 12, left: 12 }} className="toast">{sessionError}</div>}</>;
 }

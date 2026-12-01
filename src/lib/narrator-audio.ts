@@ -4,6 +4,7 @@ import { NARRATOR_ASSETS, type NarratorCue } from "@/lib/narrator-assets";
 
 export class NarratorAudioManager {
   private currentAudio: HTMLAudioElement | null = null;
+  private finishCurrent: (() => void) | null = null;
   private prepared = false;
 
   async prepare() {
@@ -20,7 +21,7 @@ export class NarratorAudioManager {
     }
   }
 
-  play(cue: NarratorCue) {
+  play(cue: NarratorCue, onPlaybackChange: (playing: boolean) => void = () => {}) {
     if (!this.prepared) return;
     this.stop();
     const files = NARRATOR_ASSETS[cue];
@@ -28,21 +29,27 @@ export class NarratorAudioManager {
     const audio = new Audio(file);
     this.currentAudio = audio;
     audio.preload = "auto";
-    audio.onended = () => {
-      if (this.currentAudio === audio) this.currentAudio = null;
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      if (this.currentAudio === audio) {
+        this.currentAudio = null;
+        this.finishCurrent = null;
+      }
+      onPlaybackChange(false);
     };
-    audio.onerror = () => {
-      if (this.currentAudio === audio) this.currentAudio = null;
-    };
-    void audio.play().catch(() => {
-      if (this.currentAudio === audio) this.currentAudio = null;
-    });
+    this.finishCurrent = finish;
+    audio.onended = finish;
+    audio.onerror = finish;
+    onPlaybackChange(true);
+    void audio.play().catch(finish);
   }
 
   stop() {
     if (!this.currentAudio) return;
     this.currentAudio.pause();
     this.currentAudio.currentTime = 0;
-    this.currentAudio = null;
+    this.finishCurrent?.();
   }
 }
