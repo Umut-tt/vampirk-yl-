@@ -211,6 +211,7 @@ function NarratorControl({ room }: { room: RoomView }) {
 const FARM_PLOTS = FARM_PLOT_POINTS.map((_, index) => index);
 
 function FieldGame({
+  players,
   mode,
   active,
   elapsedMs,
@@ -222,6 +223,7 @@ function FieldGame({
   hostSound,
   onScore,
 }: {
+  players: PlayerView[];
   mode: MiniGameMode;
   active: boolean;
   elapsedMs: number;
@@ -348,9 +350,13 @@ function FieldGame({
       role="group"
       aria-label={`Gece mini oyunu: ${title}`}
     >
+      <VillageCharacters players={players} />
       <div className="field-game-heading">
         <div><span className="mini-label">GECE {night} · {mode === "plant" ? "EKİM" : mode === "defend" ? "KORUMA" : "HASAT"}</span><strong>{title}</strong></div>
-        <span className="score-chip">PUAN {displayScore}</span>
+        <div className="field-game-hud">
+          <span className="score-chip">PUAN {displayScore}</span>
+          {mode === "defend" && <span className="score-chip">VURULAN {Math.min(beaverCount, displayScore)}/{beaverCount}</span>}
+        </div>
       </div>
       <div className="farm-board">
         {FARM_PLOTS.slice(0, hitCount).map((index) => {
@@ -394,7 +400,6 @@ function FieldGame({
       </div>
       <div className="field-game-footer">
         <span>{instruction}</span>
-        {mode === "defend" && <span className="score-chip">VURULAN {Math.min(beaverCount, displayScore)}/{beaverCount}</span>}
         {mode === "harvest" && <span className="score-chip">KORUNAN EKİN {cropCount}</span>}
       </div>
     </div>
@@ -583,6 +588,7 @@ function RoomScreen({
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
   const [now, setNow] = useState(Date.now());
+  const [fieldSceneReadyAt, setFieldSceneReadyAt] = useState<number | null>(null);
   const [mockAdOpen, setMockAdOpen] = useState(false);
   const [witchMode, setWitchMode] = useState<"heal" | "poison">("heal");
   const [roleViewed, setRoleViewed] = useState(false);
@@ -735,11 +741,12 @@ function RoomScreen({
   const timeLeft = room.deadline ? Math.max(0, Math.ceil((room.deadline - now) / 1000)) : 0;
   const nightElapsedSeconds = room.phase === "NIGHT" ? room.settings.nightSeconds - timeLeft : 0;
   const miniGameStart = Math.min(5, room.settings.nightSeconds);
-  const miniGameEnd = Math.min(room.settings.nightSeconds, miniGameStart + 13);
-  const miniGameActive = room.phase === "NIGHT" &&
+  const miniGameEnd = Math.min(room.settings.nightSeconds, miniGameStart + 1.6 + 13);
+  const miniGameWindowActive = room.phase === "NIGHT" &&
     nightElapsedSeconds >= miniGameStart &&
     nightElapsedSeconds < miniGameEnd;
-  const miniGameElapsedMs = Math.max(0, (nightElapsedSeconds - miniGameStart) * 1000);
+  const miniGameActive = miniGameWindowActive && fieldSceneReadyAt !== null && me.alive;
+  const miniGameElapsedMs = fieldSceneReadyAt === null ? 0 : Math.max(0, now - fieldSceneReadyAt);
   const restingVillage = room.phase === "NIGHT" && nightElapsedSeconds >= miniGameEnd;
   const currentTarget = room.myActionTarget;
   const title = room.phase === "LOBBY" ? "Köy meydanı"
@@ -748,10 +755,14 @@ function RoomScreen({
       : room.phase === "DAY_RESULT" ? "Gün doğdu"
         : room.phase === "VOTING" ? "Meydan oylaması"
           : room.phase === "HUNTER_CHOICE" ? "Avcının son sözü" : "Oyun sona erdi";
-  const scene: Scene = room.phase === "NIGHT" ? miniGameActive ? "field" : "evening"
+  const scene: Scene = room.phase === "NIGHT" ? miniGameWindowActive ? "field" : "evening"
     : room.phase === "ROLE_REVEAL" || room.phase === "HUNTER_CHOICE" ||
       (room.phase === "GAME_OVER" && room.winner === "VAMPIRES")
       ? "evening" : "morning";
+
+  useEffect(() => {
+    setFieldSceneReadyAt(null);
+  }, [room.night, scene]);
 
   const winnerName = room.winner === "VILLAGERS" ? "Köylüler kazandı"
     : room.winner === "VAMPIRES" ? "Vampirler kazandı"
@@ -948,10 +959,19 @@ function RoomScreen({
 
   return (
     <main className={`app-shell room-shell${miniGameActive ? " night-minigame-active" : ""}`}>
-      <DayNightScene scene={scene} sound={false} background className="room-scene">
-        <VillageCharacters players={room.players} resting={restingVillage} />
+      <DayNightScene
+        scene={scene}
+        sound={false}
+        background
+        className="room-scene"
+        onSceneReady={(readyScene) => {
+          if (readyScene === "field") setFieldSceneReadyAt(Date.now());
+        }}
+      >
+        {(scene !== "field" || !me.alive) && <VillageCharacters players={room.players} resting={restingVillage} />}
         {miniGameActive && me.alive && <FieldGame
           key={`${room.night}-${room.farm.mode}`}
+          players={room.players}
           mode={room.farm.mode}
           active={miniGameActive}
           elapsedMs={miniGameElapsedMs}
@@ -964,6 +984,9 @@ function RoomScreen({
           onScore={(next) => { void act("score", next); }}
         />}
       </DayNightScene>
+      {miniGameActive && <button className="button button-secondary button-small mini-game-invite" onClick={() => void share()}>
+        {copied ? "BAĞLANTI KOPYALANDI" : "DAVET LİNKİNİ KOPYALA"}
+      </button>}
       <header className="topbar">
         <div className="brand"><span className="brand-mark">✦</span><strong>VAMPİR KÖYLÜ</strong></div>
         <div className="topbar-room-actions">
