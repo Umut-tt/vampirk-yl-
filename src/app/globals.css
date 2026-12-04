@@ -300,7 +300,7 @@ h2 { font-size: 21px; letter-spacing: -.04em; }
   .role-grid { gap:6px; }
   .role-setting { padding:9px 7px; }
   .room-layout { grid-template-columns:minmax(0, 1fr) 142px; gap:8px; }
-  .night-minigame-active .players-panel { top:76px; right:5px; width:130px; max-height:calc(100vh - 84px); }
+  .night-minigame-active .players-panel { top:112px; right:5px; width:130px; max-height:calc(100vh - 120px); }
   .night-minigame-active .field-game-overlay { left:calc((100vw - 150px) / 2); width:min(calc(100vw - 150px),157.5vh); }
   .players-list { padding:5px; gap:4px; }
   .players-panel-title { padding:11px 8px; font-size:8px; }
@@ -342,7 +342,7 @@ h2 { font-size: 21px; letter-spacing: -.04em; }
 @media (max-width: 540px) {
   .room-layout { grid-template-columns:minmax(0,1fr); }
   .players-list { grid-template-columns:repeat(2,minmax(0,1fr)); max-height:none; }
-  .night-minigame-active .players-panel { top:72px; right:4px; width:96px; max-height:calc(100vh - 80px); }
+  .night-minigame-active .players-panel { top:138px; right:4px; width:96px; max-height:calc(100vh - 146px); }
   .night-minigame-active .players-list { grid-template-columns:1fr; gap:3px; }
   .night-minigame-active .player-card { min-height:70px; }
   .night-minigame-active .field-game-overlay { left:calc((100vw - 108px) / 2); width:min(calc(100vw - 108px),157.5vh); }

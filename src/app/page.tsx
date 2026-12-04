@@ -590,6 +590,9 @@ function RoomScreen({
   const hasNightAction = room.phase === "NIGHT" && me.alive &&
     (me.role === "VAMPIRE" || me.role === "DOCTOR" || me.role === "SEER" || me.role === "WITCH");
   const canTarget = (player: PlayerView) => {
+    if (room.phase === "VOTING") {
+      return !room.voteResult && me.alive && player.alive;
+    }
     if (room.phase === "HUNTER_CHOICE") {
       return room.isMyHunterChoice && player.alive && player.id !== me.id;
     }
@@ -599,9 +602,9 @@ function RoomScreen({
         ? !me.witchHealUsed
         : !me.witchPoisonUsed && player.alive && player.id !== me.id;
     }
-    return player.alive &&
-      player.id !== me.id &&
-      !(me.role === "DOCTOR" && player.id === room.lastProtectedId);
+    if (me.role === "VAMPIRE") return player.alive && player.role !== "VAMPIRE";
+    if (me.role === "DOCTOR") return player.alive && player.id !== room.lastProtectedId;
+    return me.role === "SEER" && player.alive;
   };
 
   function choosePlayer(playerId: string) {
