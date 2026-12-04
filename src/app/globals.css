@@ -252,15 +252,40 @@ h2 { font-size: 21px; letter-spacing: -.04em; }
 .farm-plot.marked { border-color:#ebd17e; background:#77552fd9; }
 .farm-plot.has-beaver { z-index:4; border-color:#e6b96b; background:#65412fd9; }
 .farm-plot.escaped { opacity:.76; }
+.farm-plot.hit-beaver img { animation:beaver-hit .42s steps(4,end) both; }
+.farm-plot.escaped img { animation:beaver-escape .24s steps(3,end) both; }
 .farm-plot img { max-width:100%; max-height:100%; object-fit:contain; image-rendering:pixelated; image-rendering:crisp-edges; }
+@keyframes beaver-hit {
+  0% { transform:translate(0,0) scale(1); opacity:1; }
+  35% { transform:translate(-3px,-5px) scale(1.15); filter:brightness(1.35); }
+  70% { transform:translate(2px,2px) scale(.9); }
+  100% { transform:translate(0,7px) scale(.72); opacity:0; }
+}
+@keyframes beaver-escape {
+  0% { transform:translateX(0); opacity:1; }
+  100% { transform:translate(16px,-5px); opacity:0; }
+}
 .farm-empty-plot { width:15px; height:10px; border-bottom:3px solid #657849; background:#332e22; }
 .farm-harvest-effect { position:relative; display:block; width:58px; height:58px; }
-.farm-harvest-effect img:first-child { position:absolute; inset:0; z-index:1; width:auto !important; height:58px !important; max-width:100%; object-fit:contain; }
-.farm-harvest-effect img:last-child { position:absolute; z-index:2; right:-3px; bottom:0; width:28px !important; height:auto !important; max-width:60%; }
+.farm-harvest-effect img:first-child { position:absolute; inset:0; z-index:1; width:auto !important; height:58px !important; max-width:100%; object-fit:contain; animation:crop-cut .38s steps(4,end) both; }
+.farm-harvest-effect img:last-child { position:absolute; z-index:2; right:-3px; bottom:0; width:28px !important; height:auto !important; max-width:60%; animation:harvest-pop .38s steps(4,end) both; }
+@keyframes crop-cut {
+  0% { transform:translateY(0) scale(1); opacity:1; }
+  45% { transform:translateY(-3px) scale(1.08); }
+  100% { transform:translateY(-7px) scale(.82); opacity:.25; }
+}
+@keyframes harvest-pop {
+  0% { transform:translateY(4px) scale(.55); opacity:0; }
+  40% { transform:translateY(0) scale(1.15); opacity:1; }
+  100% { transform:translateY(-8px) scale(1.3); opacity:0; }
+}
 .farm-sickle { position:absolute; z-index:5; transform:translate(-50%,-50%) rotate(-24deg); pointer-events:none; }
 .farm-sickle img { width:clamp(34px,9vw,66px); height:clamp(34px,9vw,66px); object-fit:contain; image-rendering:pixelated; }
 .mode-harvest.is-sweeping .farm-sickle img { animation:sickle-sweep .32s ease-in-out infinite alternate; }
 @keyframes sickle-sweep { to { transform:rotate(38deg) scale(1.08); } }
+@media (prefers-reduced-motion: reduce) {
+  .farm-plot.hit-beaver img,.farm-plot.escaped img,.farm-harvest-effect img,.mode-harvest.is-sweeping .farm-sickle img { animation:none; }
+}
 .field-game-footer { position:absolute; z-index:3; left:4%; right:4%; bottom:3%; display:flex; align-items:flex-end; justify-content:space-between; gap:10px; color:#f0e2b2; font-size:clamp(7px,1vw,10px); line-height:1.45; text-shadow:1px 1px #101719,0 0 7px #09070b; }
 .field-game-footer > span:first-child { max-width:70%; }
 .field-game-footer .score-chip { flex:none; }

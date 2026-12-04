@@ -359,9 +359,11 @@ function FieldGame({
               type="button"
               key={index}
               data-plot-index={index}
-              className={`farm-plot${marked ? " marked" : ""}${activeBeaver ? " has-beaver" : ""}${escapedBeaver ? " escaped" : ""}`}
+              className={`farm-plot${marked ? " marked" : ""}${activeBeaver ? " has-beaver" : ""}${hitBeaver ? " hit-beaver" : ""}${escapedBeaver ? " escaped" : ""}`}
               style={{ left: `${x * 100}%`, top: `${y * 100}%` }}
-              aria-label={mode === "defend" ? (activeBeaver ? "Kunduza vur" : "Tarla noktası") : `${mode === "plant" ? "Ekin ek" : "Hasadı topla"} ${index + 1}`}
+              aria-label={mode === "defend"
+                ? hitBeaver ? "Kunduz vuruldu" : escapedBeaver ? "Kunduz kaçtı" : activeBeaver ? "Kunduza vur" : "Tarla noktası"
+                : `${mode === "plant" ? "Ekin ek" : "Hasadı topla"} ${index + 1}`}
               aria-pressed={marked || activeBeaver}
               onClick={(event) => { if (event.detail === 0) markPlot(index); }}
             >
