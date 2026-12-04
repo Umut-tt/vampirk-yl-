@@ -1,11 +1,45 @@
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext, type BrowserContext, type Page } from "@playwright/test";
 
 type TestPlayer = { name: string; token: string; id: string; role: string | null };
+type PlayerFixture = {
+  id: string;
+  name: string;
+  role: string | null;
+  alive: boolean;
+  avatarLocked: boolean;
+  cosmetics: { avatar: string; avatarConfig: Record<string, number> };
+  score: number | null;
+  garlic: number;
+  voteBonus: number;
+  witchHealUsed: boolean;
+  witchPoisonUsed: boolean;
+};
 type RoomViewFixture = {
+  code: string;
+  villageName: string;
   phase: string;
-  me: { id: string; role: string | null };
-  players: Array<{ id: string; alive: boolean; role: string | null }>;
-  farm: { cropCount: number };
+  hostId: string;
+  settings: { vampireCount: number; doctorCount: number; extraRoles: string[]; nightSeconds: number; reward: string };
+  me: PlayerFixture;
+  players: PlayerFixture[];
+  night: number;
+  farm: { mode: string; planted: number; protected: number; harvested: number; seed: number; beaverCount: number; cropCount: number };
+  deadline: number | null;
+  lastProtectedId: string | null;
+  vampireTargetCounts: Record<string, number>;
+  myActionTarget: string | null;
+  myVoteTarget: string | null;
+  voteCount: number;
+  roleRevealReadyCount: number;
+  meReady: boolean;
+  isMyHunterChoice: boolean;
+  witchHealTarget: string | null;
+  witchPoisonTarget: string | null;
+  seerResult: boolean | null;
+  nightResult: { attackAgreed: boolean; saved: boolean; garlicSaved: boolean; killedPlayerIds: string[]; awardedPlayerIds: string[] } | null;
+  voteResult: { counts: Record<string, number>; eliminatedPlayerId: string | null } | null;
+  hasVoted: boolean;
+  winner: string | null;
 };
 
 async function post<T>(
@@ -24,7 +58,7 @@ async function post<T>(
 }
 
 test("UI completes the third-night harvest and the game-over vote", async ({ browser, request }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(120_000);
   const names = ["HarvestHost", "HarvestOne", "HarvestTwo", "HarvestThree"];
   const avatars = ["villager-01", "villager-02", "villager-03", "villager-04"];
   const createdResponse = await request.post("/api/game", {
@@ -78,6 +112,7 @@ test("UI completes the third-night harvest and the game-over vote", async ({ bro
   expect(nightThree.farm.cropCount).toBe(3);
 
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const extraContexts: BrowserContext[] = [];
   try {
     await context.addInitScript((session) => {
       localStorage.setItem("vampir-koylu-session", JSON.stringify(session));
@@ -103,8 +138,140 @@ test("UI completes the third-night harvest and the game-over vote", async ({ bro
     await expect(page.locator(".vote-progress")).toHaveText("1/3 oy verildi");
     await page.getByRole("button", { name: "OYLAMAYI BİTİR" }).click();
     await expect(page.getByRole("heading", { name: "Vampirler kazandı" })).toBeVisible();
-    await expect(page.locator(".room-content > .phase-card").nth(1).getByText(`${players[0].name}: ${players[0].role}`)).toBeVisible();
+    await expect(page.locator(".room-content > .phase-card").first().getByText(`${players[0].name}: ${players[0].role}`)).toBeVisible();
+    await page.screenshot({ path: "test-results/play-again-game-over.png" });
+
+    const pages: Page[] = [page];
+    for (const player of players.slice(1)) {
+      const playerContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      extraContexts.push(playerContext);
+      await playerContext.addInitScript((session) => {
+        localStorage.setItem("vampir-koylu-session", JSON.stringify(session));
+      }, { code, token: player.token });
+      const playerPage = await playerContext.newPage();
+      pages.push(playerPage);
+      await playerPage.goto("/");
+      await expect(playerPage.getByRole("heading", { name: "Vampirler kazandı" })).toBeVisible();
+    }
+
+    const finishedViews = await Promise.all(players.map((player) =>
+      post<RoomViewFixture>(request, code, player.token, "read")));
+    const savedSettings = finishedViews[0].settings;
+    const savedRoster = finishedViews[0].players.map((player) => ({
+      id: player.id,
+      name: player.name,
+      avatarLocked: player.avatarLocked,
+      cosmetics: player.cosmetics,
+    }));
+    expect(finishedViews.map((view) => view.phase)).toEqual(["GAME_OVER", "GAME_OVER", "GAME_OVER", "GAME_OVER"]);
+    for (const nonHostPage of pages.slice(1)) {
+      await expect(nonHostPage.getByRole("button", { name: /YENİ OYUN/ })).toHaveCount(0);
+      await expect(nonHostPage.getByText("Kurucu yeni oyunu başlatabilir.")).toBeVisible();
+    }
+    const denied = await request.post("/api/game", {
+      data: { action: "play-again", code, token: players[1].token },
+    });
+    expect(denied.status()).toBe(400);
+    expect((await denied.json() as { error: string }).error).toContain("yalnızca oda kurucusu");
+
+    let failFirstPlayAgain = true;
+    await page.route("**/api/game", async (route) => {
+      const body = route.request().postDataJSON() as { action?: string };
+      if (body.action !== "play-again" || !failFirstPlayAgain) {
+        await route.continue();
+        return;
+      }
+      failFirstPlayAgain = false;
+      await route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        body: JSON.stringify({ error: "Test sırasında geçici hata." }),
+      });
+    });
+    await page.getByRole("button", { name: /YENİ OYUN/ }).click();
+    await expect(page.locator(".toast[role='alert']")).toHaveText("Test sırasında geçici hata.");
+    await expect(page.getByRole("button", { name: "TEKRAR DENE" })).toBeVisible();
+    await page.unroute("**/api/game");
+
+    const duplicateRequests = [0, 1].map(() => request.post("/api/game", {
+      data: { action: "play-again", code, token: players[0].token },
+    }));
+    const uiPlayAgain = page.getByRole("button", { name: "TEKRAR DENE" }).click();
+    const [, duplicateResponses] = await Promise.all([uiPlayAgain, Promise.all(duplicateRequests)]);
+    expect(duplicateResponses.every((response) => response.ok())).toBeTruthy();
+
+    for (const playerPage of pages) {
+      await expect(playerPage.getByRole("heading", { name: "Herkes masada mı?" })).toBeVisible({ timeout: 12_000 });
+    }
+    const lobbyViews = await Promise.all(players.map((player) =>
+      post<RoomViewFixture>(request, code, player.token, "read")));
+    for (const view of lobbyViews) {
+      expect(view.phase).toBe("LOBBY");
+      expect(view.code).toBe(code);
+      expect(view.villageName).toBe("Üçüncü Gece");
+      expect(view.hostId).toBe(players[0].id);
+      expect(view.settings).toEqual(savedSettings);
+      expect(view.players.map((player) => ({
+        id: player.id,
+        name: player.name,
+        avatarLocked: player.avatarLocked,
+        cosmetics: player.cosmetics,
+      }))).toEqual(savedRoster);
+      expect(view.players.every((player) => player.role === null && player.alive && player.score === null)).toBeTruthy();
+      expect(view.players.every((player) =>
+        player.garlic === 0 && player.voteBonus === 0 && !player.witchHealUsed && !player.witchPoisonUsed)).toBeTruthy();
+      expect(view.farm.planted).toBe(0);
+      expect(view.farm.protected).toBe(0);
+      expect(view.farm.harvested).toBe(0);
+      expect(view.me.role).toBeNull();
+      expect(view.night).toBe(0);
+      expect(view.farm).toMatchObject({ mode: "plant", planted: 0, protected: 0, harvested: 0, cropCount: 0 });
+      expect(view.deadline).toBeNull();
+      expect(view.lastProtectedId).toBeNull();
+      expect(view.vampireTargetCounts).toEqual({});
+      expect(view.myActionTarget).toBeNull();
+      expect(view.myVoteTarget).toBeNull();
+      expect(view.voteCount).toBe(0);
+      expect(view.roleRevealReadyCount).toBe(0);
+      expect(view.meReady).toBeFalsy();
+      expect(view.isMyHunterChoice).toBeFalsy();
+      expect(view.witchHealTarget).toBeNull();
+      expect(view.witchPoisonTarget).toBeNull();
+      expect(view.seerResult).toBeNull();
+      expect(view.nightResult).toBeNull();
+      expect(view.voteResult).toBeNull();
+      expect(view.hasVoted).toBeFalsy();
+      expect(view.winner).toBeNull();
+    }
+    await page.screenshot({ path: "test-results/play-again-lobby.png" });
+    await pages[1].reload();
+    await expect(pages[1].getByRole("heading", { name: "Herkes masada mı?" })).toBeVisible();
+
+    await page.getByRole("button", { name: /GİZLİ ROLLERİ DAĞIT/ }).click();
+    for (const playerPage of pages) {
+      await expect(playerPage.getByRole("heading", { name: "Rolünü sessizce öğren" })).toBeVisible();
+    }
+    const secondRoles = await Promise.all(players.map((player) =>
+      post<RoomViewFixture>(request, code, player.token, "read")));
+    expect(secondRoles.every((view) => view.phase === "ROLE_REVEAL" && view.me.role !== null)).toBeTruthy();
+    expect(secondRoles.filter((view) => view.me.role === "VAMPIRE")).toHaveLength(1);
+    expect(secondRoles.filter((view) => view.me.role === "DOCTOR")).toHaveLength(1);
+
+    await page.getByRole("button", { name: "HERKES İÇİN GECEYİ BAŞLAT" }).click();
+    for (const playerPage of pages) {
+      await expect(playerPage.getByRole("heading", { name: /Hasat ekimi/ })).toBeVisible();
+    }
+    const secondNight = await Promise.all(players.map((player) =>
+      post<RoomViewFixture>(request, code, player.token, "read")));
+    expect(secondNight.every((view) => view.phase === "NIGHT" && view.night === 1 && view.farm.mode === "plant")).toBeTruthy();
+    expect(secondNight.every((view) => view.me.score === null && view.me.garlic === 0)).toBeTruthy();
+    await pages[1].reload();
+    await expect(pages[1].getByRole("heading", { name: /Hasat ekimi/ })).toBeVisible();
+    await page.getByRole("button", { name: "GECEYİ BİTİR" }).click();
+    const firstNightResult = await post<RoomViewFixture>(request, code, players[0].token, "read");
+    expect(firstNightResult.phase).toBe("DAY_RESULT");
+    expect(firstNightResult.nightResult?.awardedPlayerIds).toEqual([]);
   } finally {
-    await context.close();
+    await Promise.all([...extraContexts.map((playerContext) => playerContext.close()), context.close()]);
   }
 });

@@ -633,6 +633,44 @@ export function mutateRoom(code: string, token: string, action: string, value?: 
     room.night = 1;
     room.deadline = null;
     room.roleRevealReadyIds = [];
+  } else if (action === "play-again") {
+    assertHost(room, player);
+    if (room.phase === "LOBBY") return view(room, player);
+    if (room.phase !== "GAME_OVER") fail("Yeni oyun yalnızca oyun bittikten sonra başlatılabilir.");
+    room.phase = "LOBBY";
+    room.night = 0;
+    room.deadline = null;
+    room.farm = {
+      cycle: 1,
+      planted: 0,
+      protected: 0,
+      harvested: 0,
+      seed: farmNightSeed(room.code, 1),
+    };
+    room.players.forEach((item) => {
+      item.role = null;
+      item.alive = true;
+      item.farm = { planted: 0, protected: 0, harvested: 0 };
+      item.score = null;
+      item.garlic = 0;
+      item.voteBonus = 0;
+      item.witchHealUsed = false;
+      item.witchPoisonUsed = false;
+    });
+    room.lastProtectedId = null;
+    room.vampireTargets = {};
+    room.doctorTarget = null;
+    room.seerTarget = null;
+    room.witchHealTarget = null;
+    room.witchPoisonTarget = null;
+    room.roleRevealReadyIds = [];
+    room.pendingHunterIds = [];
+    room.pendingAfterHunterPhase = null;
+    room.pendingVoteResult = null;
+    room.nightResult = null;
+    room.votes = {};
+    room.voteResult = null;
+    room.winner = null;
   } else if (action === "role-ready") {
     if (room.phase !== "ROLE_REVEAL") fail("Rol kartı açılışı aktif değil.");
     if (!room.roleRevealReadyIds.includes(player.id)) room.roleRevealReadyIds.push(player.id);

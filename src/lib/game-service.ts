@@ -39,7 +39,7 @@ async function post(body: Record<string, unknown>) {
   return data;
 }
 
-const RETRYABLE_ACTIONS = new Set(["vote", "score", "night-action", "witch-heal", "witch-poison"]);
+const RETRYABLE_ACTIONS = new Set(["vote", "score", "night-action", "witch-heal", "witch-poison", "play-again"]);
 
 export const httpGameService: GameService = {
   createRoom: (input) => post({ action: "create", ...input }),

@@ -149,6 +149,15 @@ function NarratorControl({ room }: { room: RoomView }) {
     }
     previousPhase.current = room.phase;
     previousDeaths.current = deaths;
+    if (oldPhase === "GAME_OVER" && room.phase === "LOBBY") {
+      manager.current?.stop();
+      sfx.setDucked(false);
+      if (resultTimer.current !== null) {
+        window.clearTimeout(resultTimer.current);
+        resultTimer.current = null;
+      }
+      return;
+    }
     if (!phaseChanged && !(room.phase === "HUNTER_CHOICE" && deathsChanged)) return;
 
     let cue: NarratorCue | null = null;
@@ -596,6 +605,7 @@ function RoomScreen({
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [retryAction, setRetryAction] = useState<{ action: string; value?: string | number } | null>(null);
   const [errorPhase, setErrorPhase] = useState<RoomView["phase"] | null>(null);
+  const [playAgainBusy, setPlayAgainBusy] = useState(false);
   const inviteUrl = typeof window !== "undefined" ? `${window.location.origin}/?room=${room.code}` : "";
   const alivePlayers = room.players.filter((player) => player.alive);
   const me = room.me;
@@ -607,6 +617,14 @@ function RoomScreen({
     setError("");
     setErrorPhase(null);
     setRetryAction(null);
+    if (room.phase === "LOBBY") {
+      setRoleViewed(false);
+      setWitchMode("heal");
+      setFieldSceneReadyAt(null);
+      setMockAdOpen(false);
+      setCopied(false);
+      setNow(Date.now());
+    }
   }, [room.phase]);
 
   const hasNightAction = room.phase === "NIGHT" && me.alive &&
@@ -676,9 +694,11 @@ function RoomScreen({
   }, []);
 
   async function act(action: string, value?: string | number): Promise<boolean> {
+    const isPlayAgain = action === "play-again";
     setError("");
     setErrorPhase(null);
     setRetryAction(null);
+    if (isPlayAgain) setPlayAgainBusy(true);
     try {
       setRoom(await httpGameService.act(room.code, session.token, action, value));
       if (action === "night-action" || action === "witch-heal" || action === "witch-poison") sfx.secret();
@@ -688,8 +708,10 @@ function RoomScreen({
       const conflict = cause instanceof GameServiceError && cause.status === 409;
       setError(conflict ? "Oda yoğun. İşlemin kaydedilemedi." : cause instanceof Error ? cause.message : "İşlem tamamlanamadı.");
       setErrorPhase(room.phase);
-      if (conflict) setRetryAction({ action, value });
+      if (conflict || isPlayAgain) setRetryAction({ action, value });
       return false;
+    } finally {
+      if (isPlayAgain) setPlayAgainBusy(false);
     }
   }
 
@@ -952,8 +974,16 @@ function RoomScreen({
     return <>
       <span className="eyebrow">OYUN BİTTİ</span><h2>{winnerName}</h2>
       <div className="game-over-art fx-pop"><PixelImg name={room.winner === "VAMPIRES" ? "kartVampir" : room.winner === "JESTER" ? "kartSoytari" : "kartKoylu"} scale={1} alt="Kazanan tarafın rol kartı" /></div>
-      <p>Roller açığa çıktı. Oda koduyla yeni bir oyun kurabilirsiniz.</p>
+      <p>Roller açığa çıktı. Aynı odada yeni bir oyun başlatabilirsiniz.</p>
       <div className="vote-list">{room.players.map((player) => <span className="vote-pill" key={player.id}>{player.name}: {player.role}</span>)}</div>
+      {room.isHost
+        ? <div className="game-over-actions">
+            <button className="button" disabled={playAgainBusy} onClick={() => void act("play-again")}>
+              {playAgainBusy ? "YENİ OYUN HAZIRLANIYOR…" : "YENİ OYUN (AYNI ODA)"}
+            </button>
+            <button className="button button-secondary" onClick={leave}>ODADAN AYRIL</button>
+          </div>
+        : <div className="action-hint">Kurucu yeni oyunu başlatabilir.</div>}
     </>;
   }
 
@@ -1010,7 +1040,6 @@ function RoomScreen({
               {error && errorPhase === room.phase && <div className="toast" role="alert">{error}</div>}
               {retryAction && errorPhase === room.phase && <button className="button button-secondary button-small retry-action" type="button" onClick={() => { void act(retryAction.action, retryAction.value); }}>TEKRAR DENE</button>}
             </section>
-            {room.phase === "GAME_OVER" && <div className="phase-card" style={{ borderTop: "1px solid var(--line)" }}><div className="vote-list">{room.players.map((player) => <span className="vote-pill" key={player.id}>{player.name}: {player.role}</span>)}</div></div>}
           </div>
           <aside className="players-panel panel">
             <div className="players-panel-title"><span>KÖY SAKİNLERİ</span><span>{alivePlayers.length}/{room.players.length}</span></div>
