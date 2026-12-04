@@ -154,6 +154,7 @@ test("witch votes through cards, changes her vote, and concurrent ballots elimin
     await secondCard.click();
     await expect(witchPage.locator(".vote-progress")).toHaveText("1/4 oy verildi");
     await expect(secondCard).toHaveClass(/vote-selected/);
+    await witchPage.screenshot({ path: "test-results/voting-selected-card.png" });
 
     const otherPages = pages.filter((page) => page !== witchPage);
     await Promise.all(otherPages.map((page) =>
