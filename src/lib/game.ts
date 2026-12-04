@@ -131,6 +131,7 @@ export interface RoomView {
   vampireTargetCounts: Record<string, number>;
   myActionTarget: string | null;
   myVoteTarget: string | null;
+  voteCount: number;
   roleRevealReadyCount: number;
   meReady: boolean;
   isMyHunterChoice: boolean;
@@ -418,6 +419,7 @@ function view(room: RoomState, player: Player): RoomView {
     vampireTargetCounts,
     myActionTarget,
     myVoteTarget: room.votes[player.id] ?? null,
+    voteCount: room.players.filter((item) => item.alive && Boolean(room.votes[item.id])).length,
     roleRevealReadyCount: room.roleRevealReadyIds.length,
     meReady: room.roleRevealReadyIds.includes(player.id),
     isMyHunterChoice: room.phase === "HUNTER_CHOICE" && room.pendingHunterIds[0] === player.id,

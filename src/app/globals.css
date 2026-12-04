@@ -107,6 +107,9 @@ h2 { font-size: 21px; letter-spacing: -.04em; }
 .player-card.selectable { cursor: pointer; }
 .player-card.selectable:hover { border-color: #87976a; }
 .player-card.selected { border-color: var(--gold); background: #2a3025; box-shadow: inset 3px 0 var(--gold); }
+.player-card.vote-target { border-color: #725d43; background: #211c25; }
+.player-card.vote-target:hover { border-color: var(--gold); background: #302530; }
+.player-card.vote-selected { border: 2px solid var(--gold); background: #392b31; box-shadow: inset 0 0 0 2px #efc87533, 0 0 10px #efc87544; }
 .player-card.dead { opacity: .42; filter: grayscale(.65); }
 .avatar { position:relative; width: 46px; height: 46px; flex: 0 0 46px; display:block; overflow:hidden; border: 2px solid #80556c; background:#261a2a; }
 .character-sprite { display:block; width:100%; height:100%; image-rendering:pixelated; image-rendering:crisp-edges; }
@@ -125,6 +128,7 @@ h2 { font-size: 21px; letter-spacing: -.04em; }
 .player-name { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; }
 .player-meta { display:block; color:#7e8d7f; font-size:9px; margin-top:4px; }
 .player-mark { position:absolute; right:3px; top:2px; color:var(--danger); font-size:13px; min-width:15px; text-align:center; }
+.player-vote-mark { z-index:11; top:3px; right:3px; min-width:0; padding:2px 4px; border:1px solid #f1d88c; background:#efc875; color:#241b19; font-size:7px; font-weight:900; letter-spacing:.03em; }
 .player-badge { position:absolute; right:6px; top:4px; color:var(--gold); font-size:8px; }
 .invite-row { padding: 13px; border-top: 1px solid var(--line); }
 .mini-label { color:var(--muted); font-size:9px; letter-spacing:.13em; }
@@ -137,6 +141,8 @@ h2 { font-size: 21px; letter-spacing: -.04em; }
 .result-box { margin-top:15px; padding:14px; border:1px solid #55664e; background:#202f29; color:#d5e0c3; line-height:1.6; }
 .vote-list { display:flex; gap:8px; flex-wrap:wrap; color:#cad4bf; font-size:10px; margin:14px 0; }
 .vote-pill { padding:7px 10px; background:#253431; border:1px solid #435750; }
+.vote-progress { display:inline-flex; margin:5px 0 10px; padding:6px 9px; border:1px solid #7f6842; background:#2b251e; color:#f1d68e; font-size:10px; font-weight:800; letter-spacing:.06em; }
+.vote-results-label { margin-top:14px; color:#d5c18b; font-size:9px; font-weight:800; letter-spacing:.12em; }
 .room-actions { display:flex; justify-content:flex-end; padding:14px 18px; border-top:1px solid var(--line); }
 .room-actions .button { width:auto; }
 .role-secret { color:var(--gold); }

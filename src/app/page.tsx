@@ -67,6 +67,8 @@ function PlayerCard({
   actionArt,
   garlic = false,
   mayor = false,
+  voteTarget = false,
+  voteSelected = false,
   onClick,
 }: {
   player: PlayerView;
@@ -77,14 +79,17 @@ function PlayerCard({
   actionArt?: string;
   garlic?: boolean;
   mayor?: boolean;
+  voteTarget?: boolean;
+  voteSelected?: boolean;
   onClick?: () => void;
 }) {
   return (
     <div
-      className={`player-card${player.alive ? "" : " dead"}${onClick ? " selectable" : ""}${selected ? " selected" : ""}${publicDeath ? " fx-shake" : ""}`}
+      className={`player-card${player.alive ? "" : " dead"}${onClick ? " selectable" : ""}${selected ? " selected" : ""}${voteTarget ? " vote-target" : ""}${voteSelected ? " vote-selected" : ""}${publicDeath ? " fx-shake" : ""}`}
       onClick={onClick}
       role={onClick ? "button" : undefined}
       tabIndex={onClick ? 0 : undefined}
+      aria-pressed={onClick ? Boolean(selected) : undefined}
       onKeyDown={onClick ? (event) => { if (event.key === "Enter" || event.key === " ") onClick(); } : undefined}
     >
       <PlayerAvatar
@@ -98,7 +103,7 @@ function PlayerCard({
         <span className="player-name">{player.name}</span>
         <span className="player-meta">{detail ?? (player.alive ? "KÖY SAKİNİ" : "ELENDİ")}</span>
       </div>
-      {mark && <span className="player-mark">{mark}</span>}
+      {mark && <span className={`player-mark${voteSelected ? " player-vote-mark" : ""}`}>{mark}</span>}
       {publicDeath && <span className="fx-blood" />}
     </div>
   );
@@ -584,9 +589,20 @@ function RoomScreen({
   const [realtimeConnected, setRealtimeConnected] = useState(false);
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [retryAction, setRetryAction] = useState<{ action: string; value?: string | number } | null>(null);
+  const [errorPhase, setErrorPhase] = useState<RoomView["phase"] | null>(null);
   const inviteUrl = typeof window !== "undefined" ? `${window.location.origin}/?room=${room.code}` : "";
   const alivePlayers = room.players.filter((player) => player.alive);
   const me = room.me;
+  const previousPhase = useRef(room.phase);
+
+  useEffect(() => {
+    if (previousPhase.current === room.phase) return;
+    previousPhase.current = room.phase;
+    setError("");
+    setErrorPhase(null);
+    setRetryAction(null);
+  }, [room.phase]);
+
   const hasNightAction = room.phase === "NIGHT" && me.alive &&
     (me.role === "VAMPIRE" || me.role === "DOCTOR" || me.role === "SEER" || me.role === "WITCH");
   const canTarget = (player: PlayerView) => {
@@ -610,13 +626,13 @@ function RoomScreen({
   function choosePlayer(playerId: string) {
     if (room.phase === "HUNTER_CHOICE") {
       void act("hunter-shot", playerId);
-    } else if (me.role === "WITCH" && witchMode === "heal") {
-      void act("witch-heal", playerId);
-    } else if (me.role === "WITCH") {
-      void act("witch-poison", playerId);
     } else if (room.phase === "VOTING") {
       void act("vote", playerId);
-    } else {
+    } else if (room.phase === "NIGHT" && me.role === "WITCH" && witchMode === "heal") {
+      void act("witch-heal", playerId);
+    } else if (room.phase === "NIGHT" && me.role === "WITCH") {
+      void act("witch-poison", playerId);
+    } else if (room.phase === "NIGHT") {
       void act("night-action", playerId);
     }
   }
@@ -626,8 +642,9 @@ function RoomScreen({
       setRoom(await httpGameService.readRoom(room.code, session.token));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Oda bağlantısı kesildi.");
+      setErrorPhase(room.phase);
     }
-  }, [room.code, session.token, setRoom]);
+  }, [room.code, room.phase, session.token, setRoom]);
 
   useEffect(() => {
     const interval = window.setInterval(() => { void refresh(); }, realtimeConnected ? 12000 : 1100);
@@ -654,6 +671,7 @@ function RoomScreen({
 
   async function act(action: string, value?: string | number): Promise<boolean> {
     setError("");
+    setErrorPhase(null);
     setRetryAction(null);
     try {
       setRoom(await httpGameService.act(room.code, session.token, action, value));
@@ -663,6 +681,7 @@ function RoomScreen({
     } catch (cause) {
       const conflict = cause instanceof GameServiceError && cause.status === 409;
       setError(conflict ? "Oda yoğun. İşlemin kaydedilemedi." : cause instanceof Error ? cause.message : "İşlem tamamlanamadı.");
+      setErrorPhase(room.phase);
       if (conflict) setRetryAction({ action, value });
       return false;
     }
@@ -692,11 +711,13 @@ function RoomScreen({
 
   async function closeRoom() {
     setError("");
+    setErrorPhase(null);
     try {
       await httpGameService.closeRoom(room.code, session.token);
       leave();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Oda kapatılamadı.");
+      setErrorPhase(room.phase);
     }
   }
 
@@ -707,6 +728,7 @@ function RoomScreen({
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
       setError("Bağlantı panoya kopyalanamadı; adres çubuğundan paylaşabilirsiniz.");
+      setErrorPhase(room.phase);
     }
   }
 
@@ -884,11 +906,14 @@ function RoomScreen({
     if (room.phase === "VOTING") {
       const result = room.voteResult;
       const eliminated = result?.eliminatedPlayerId && room.players.find((player) => player.id === result.eliminatedPlayerId);
+      const votedFor = room.myVoteTarget && room.players.find((player) => player.id === room.myVoteTarget);
+      const noVotes = result && Object.keys(result.counts).length === 0;
       return <>
-        <span className="eyebrow">GÜNDÜZ · {alivePlayers.length} OYUNCU</span><h2>{result ? (eliminated ? `${eliminated.name} köyden kovuldu.` : "Oylama berabere; kimse elenmedi.") : "Kimi köyden kovuyorsun?"}</h2>
-        <p>{result ? "Oylar açıklandı. Kurucu yeni geceyi başlatabilir." : me.alive ? (room.hasVoted ? "Oyun kaydedildi. Herkes oy verince sonuç açıklanacak." : "Yandaki yaşayan oyunculardan birine dokunarak oyunu ver.") : "Elendiğin için oy kullanamazsın."}</p>
+        <span className="eyebrow">GÜNDÜZ · {alivePlayers.length} OYUNCU</span><h2>{result ? (eliminated ? `${eliminated.name} köyden kovuldu.` : noVotes ? "Oy kullanılmadı; kimse elenmedi." : "En yüksek oy eşit; kimse elenmedi.") : "Kimi köyden kovuyorsun?"}</h2>
+        <p>{result ? "Oylar açıklandı. Kurucu yeni geceyi başlatabilir." : !me.alive ? "Öldün; izleyebilirsin, oy kullanamazsın." : room.hasVoted && votedFor ? <>Oyunu verdin: <strong>{votedFor.name}</strong>. Başka karta dokunarak değiştirebilirsin.</> : "Yandaki yaşayan oyunculardan birine dokunarak oyunu ver."}</p>
+        <div className="vote-progress" role="status">{Math.min(room.voteCount, alivePlayers.length)}/{alivePlayers.length} oy verildi</div>
         {me.role === "MAYOR" && <div className="action-hint">Muhtar olarak oyun iki oy ağırlığında; rozetin yalnızca kendi ekranında görünür.</div>}
-        {result && <div className="vote-list">{Object.entries(result.counts).map(([id, count]) => <span className="vote-pill" key={id}>{room.players.find((player) => player.id === id)?.name}: {count}</span>)}</div>}
+        {result && <><div className="vote-results-label">OY DAĞILIMI</div><div className="vote-list">{Object.entries(result.counts).map(([id, count]) => <span className="vote-pill" key={id}>{room.players.find((player) => player.id === id)?.name}: {count}</span>)}</div><p className="note">Gösterilen oy sayıları varsa Muhtarın çift oyunu ve ek oy ödülünü içerir.</p></>}
         {result && room.winner && <div className="result-box">{winnerName}</div>}
         {result && room.isHost && !room.winner && <div className="room-actions" style={{ padding: "14px 0 0", border: 0 }}><button className="button button-small" onClick={() => void act("next-night")}>GECE {room.night + 1}&apos;E GEÇ</button></div>}
         {!result && room.isHost && <div className="room-actions" style={{ padding: "14px 0 0", border: 0 }}><button className="button button-secondary button-small" onClick={() => void act("finish-vote")}>OYLAMAYI BİTİR</button></div>}
@@ -940,8 +965,8 @@ function RoomScreen({
             <section className="phase-card">
               <div className="panel-heading"><span className="tag">{room.phase === "GAME_OVER" ? (me.role ?? "OYUNCU") : "OYUNCU"}</span>{room.isHost && <span className="mini-label">ODA KURUCUSU</span>}</div>
               {phaseContent()}
-              {error && <div className="toast">{error}</div>}
-              {retryAction && <button className="button button-secondary button-small retry-action" type="button" onClick={() => { void act(retryAction.action, retryAction.value); }}>TEKRAR DENE</button>}
+              {error && errorPhase === room.phase && <div className="toast" role="alert">{error}</div>}
+              {retryAction && errorPhase === room.phase && <button className="button button-secondary button-small retry-action" type="button" onClick={() => { void act(retryAction.action, retryAction.value); }}>TEKRAR DENE</button>}
             </section>
             {room.phase === "GAME_OVER" && <div className="phase-card" style={{ borderTop: "1px solid var(--line)" }}><div className="vote-list">{room.players.map((player) => <span className="vote-pill" key={player.id}>{player.name}: {player.role}</span>)}</div></div>}
           </div>
@@ -963,7 +988,7 @@ function RoomScreen({
                     : isVampireTeammate ? "VAMPİR TAKIMI"
                       : player.alive ? "KÖY SAKİNİ" : "ELENDİ";
                 let mark = isVampireTeammate ? "🦇" : "";
-                if (room.phase === "VOTING" && selected) mark = "✓";
+                if (room.phase === "VOTING" && selected) mark = "OYUN";
                 if (room.phase === "HUNTER_CHOICE" && selected) mark = "✦";
                 const actionArt = room.phase === "NIGHT" && me.role === "VAMPIRE" && count > 0
                   ? "avatarOldur"
@@ -983,6 +1008,8 @@ function RoomScreen({
                   actionArt={actionArt}
                   garlic={player.id === me.id && player.garlic > 0}
                   mayor={room.phase === "VOTING" && player.id === room.myVoteTarget && me.role === "MAYOR"}
+                  voteTarget={room.phase === "VOTING" && actionable}
+                  voteSelected={room.phase === "VOTING" && selected}
                   onClick={actionable
                   ? () => choosePlayer(player.id)
                   : undefined}
