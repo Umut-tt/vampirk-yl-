@@ -14,9 +14,12 @@ import {
   type RoomState,
   type RoomView,
 } from "@/lib/game";
+import { DEFAULT_VILLAGE_NAME } from "@/lib/game-constants";
+import { DEFAULT_AVATAR_CONFIG } from "@/lib/player-avatars";
+import { farmNightSeed } from "@/lib/farm-config";
 import { createSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase-admin";
 
-const MAX_CAS_ATTEMPTS = 5;
+const MAX_CAS_ATTEMPTS = 8;
 const roomLocks = new Map<string, Promise<void>>();
 
 export class GameConflictError extends Error {
@@ -30,7 +33,8 @@ function tokenHash(token: string) {
 }
 
 function waitBeforeCasRetry(attempt: number) {
-  return new Promise((resolve) => setTimeout(resolve, 15 * (attempt + 1)));
+  const delay = 8 + Math.floor(Math.random() * 18 * (attempt + 1));
+  return new Promise((resolve) => setTimeout(resolve, delay));
 }
 
 async function withRoomLock<T>(code: string, operation: () => Promise<T>): Promise<T> {
@@ -64,11 +68,24 @@ async function loadRoom(code: string) {
   const storedState = data.server_state as RoomState;
   const state: RoomState = {
     ...storedState,
-    farm: storedState.farm ?? {
-      cycle: Math.ceil(Math.max(1, storedState.night) / 3),
-      planted: 0,
-      protected: 0,
-      harvested: 0,
+    villageName: storedState.villageName ?? DEFAULT_VILLAGE_NAME,
+    players: storedState.players.map((player) => ({
+      ...player,
+      avatarLocked: player.avatarLocked ?? (storedState.phase !== "LOBBY"),
+      cosmetics: {
+        ...player.cosmetics,
+        avatarConfig: player.cosmetics.avatarConfig ?? DEFAULT_AVATAR_CONFIG,
+      },
+      farm: player.farm ?? { planted: 0, protected: 0, harvested: 0 },
+    })),
+    farm: {
+      ...(storedState.farm ?? {
+        cycle: Math.ceil(Math.max(1, storedState.night) / 3),
+        planted: 0,
+        protected: 0,
+        harvested: 0,
+      }),
+      seed: storedState.farm?.seed ?? farmNightSeed(storedState.code, storedState.night || 1),
     },
   };
   importRoomState(state);
@@ -112,11 +129,15 @@ export function isPersistentGameEnabled() {
 
 export async function createGameRoom(input: {
   name: string;
+  villageName?: string;
   vampireCount: number;
   doctorCount: number;
   reward: Reward;
   isPro?: boolean;
+  extrasUnlockedByAd?: boolean;
+  extraRoles?: RoomState["settings"]["extraRoles"];
   avatar?: string;
+  avatarConfig?: unknown;
 }) {
   if (!isPersistentGameEnabled()) return createMemoryRoom(input);
   for (let attempt = 0; attempt < 5; attempt += 1) {
@@ -134,12 +155,12 @@ export async function createGameRoom(input: {
   throw new Error("Benzersiz oda kodu üretilemedi.");
 }
 
-export async function joinGameRoom(code: string, name: string, avatar?: string) {
+export async function joinGameRoom(code: string, name: string, avatar?: string, avatarConfig?: unknown) {
   return withRoomLock(code, async () => {
-    if (!isPersistentGameEnabled()) return joinMemoryRoom(code, name, avatar);
+    if (!isPersistentGameEnabled()) return joinMemoryRoom(code, name, avatar, avatarConfig);
     for (let attempt = 0; attempt < MAX_CAS_ATTEMPTS; attempt += 1) {
       const loaded = await loadRoom(code);
-      const result = joinMemoryRoom(code, name, avatar);
+      const result = joinMemoryRoom(code, name, avatar, avatarConfig);
       const state = exportRoomState(code);
       try {
         await persistRoom(state, loaded.version);

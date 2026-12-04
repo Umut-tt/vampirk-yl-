@@ -7,7 +7,7 @@ import {
   readGameRoom,
   GameConflictError,
 } from "@/lib/game-repository";
-import type { Reward } from "@/lib/game";
+import type { ExtraRole, Reward } from "@/lib/game";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,11 +18,15 @@ export async function POST(request: Request) {
     if (body.action === "create") {
       const result = await createGameRoom({
         name: String(body.name ?? ""),
+        villageName: String(body.villageName ?? ""),
         vampireCount: Number(body.vampireCount),
         doctorCount: Number(body.doctorCount),
         reward: body.reward as Reward,
         isPro: Boolean(body.isPro),
+        extrasUnlockedByAd: Boolean(body.extrasUnlockedByAd),
+        extraRoles: Array.isArray(body.extraRoles) ? body.extraRoles as ExtraRole[] : [],
         avatar: typeof body.avatar === "string" ? body.avatar : undefined,
+        avatarConfig: body.avatarConfig,
       });
       return NextResponse.json(result);
     }
@@ -31,6 +35,7 @@ export async function POST(request: Request) {
         String(body.code ?? ""),
         String(body.name ?? ""),
         typeof body.avatar === "string" ? body.avatar : undefined,
+        body.avatarConfig,
       ));
     }
     if (body.action === "read") {
