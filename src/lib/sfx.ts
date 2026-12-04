@@ -76,6 +76,9 @@ const SOUNDS = {
   death: (c: Ctx, t: number) => { tone(c, t, 330, 1.0, 'triangle', 0.2, 90); tone(c, t + 0.05, 311, 1.0, 'sawtooth', 0.06, 85); },
   protect: (c: Ctx, t: number) => [784, 988, 1175, 1568].forEach((f, i) => tone(c, t + i * 0.08, f, 0.35, 'triangle', 0.12)),
   harvest: (c: Ctx, t: number) => { for (let i = 0; i < 3; i++) noise(c, t + i * 0.09, 0.08, 0.2, 3500, 'highpass'); tone(c, t + 0.3, 500, 0.15, 'sine', 0.12, 900); },
+  plant: (c: Ctx, t: number) => { noise(c, t, 0.09, 0.06, 700, 'lowpass', 350); tone(c, t + 0.04, 260, 0.09, 'triangle', 0.035, 180); },
+  whack: (c: Ctx, t: number) => { noise(c, t, 0.08, 0.07, 900, 'lowpass', 260); tone(c, t, 150, 0.08, 'square', 0.045, 80); },
+  escape: (c: Ctx, t: number) => { tone(c, t, 520, 0.09, 'triangle', 0.035, 250); noise(c, t + 0.03, 0.08, 0.04, 1700, 'highpass', 600); },
   vote: (c: Ctx, t: number) => { tone(c, t, 160, 0.09, 'square', 0.1, 80); noise(c, t, 0.05, 0.2, 1200); },
   win: (c: Ctx, t: number) => [262, 330, 392, 523].forEach((f, i) => tone(c, t + i * 0.14, f, 0.6, 'square', 0.07)),
 } as const;
