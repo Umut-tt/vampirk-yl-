@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { DEFAULT_VILLAGE_NAME } from "@/lib/game-constants";
-import { DEFAULT_AVATAR_CONFIG, PLAYER_AVATARS, type AvatarConfig, type PlayerAvatarId } from "@/lib/player-avatars";
+import { defaultAvatarConfig, PLAYER_AVATARS, type AvatarConfig, type PlayerAvatarId } from "@/lib/player-avatars";
 import { farmBeaverCount, farmNightSeed, FARM_MAX_CROPS } from "@/lib/farm-config";
 import { validatePlayerName } from "@/lib/player-name";
 
@@ -471,7 +471,7 @@ export function createRoom(input: {
     code = String(Math.floor(1000 + Math.random() * 9000));
   } while (rooms.has(code));
   const avatar = selectedAvatar(input.avatar);
-  const avatarConfig = input.avatarConfig === undefined ? DEFAULT_AVATAR_CONFIG : requireAvatarConfig(input.avatarConfig);
+  const avatarConfig = input.avatarConfig === undefined ? defaultAvatarConfig(avatar) : requireAvatarConfig(input.avatarConfig);
   const player: Player = {
     id: randomUUID(),
     token: randomUUID(),
@@ -530,7 +530,7 @@ export function joinRoom(codeInput: string, nameInput: string, avatarInput?: str
   if (room.players.length >= 16) fail("Oda en fazla 16 oyuncu alabilir.");
   if (room.players.some((player) => player.name.toLocaleLowerCase("tr") === name.toLocaleLowerCase("tr"))) fail("Bu isim odada kullanılıyor.");
   const avatar = selectedAvatar(avatarInput);
-  const avatarConfig = avatarConfigInput === undefined ? DEFAULT_AVATAR_CONFIG : requireAvatarConfig(avatarConfigInput);
+  const avatarConfig = avatarConfigInput === undefined ? defaultAvatarConfig(avatar) : requireAvatarConfig(avatarConfigInput);
   const player: Player = {
     id: randomUUID(),
     token: randomUUID(),

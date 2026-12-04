@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import type { PlayerView, Role } from "@/lib/game";
-import { DEFAULT_AVATAR_CONFIG, PLAYER_AVATARS, PLAYER_AVATAR_NAMES, type AvatarConfig, type PlayerAvatarId } from "@/lib/player-avatars";
+import { DEFAULT_AVATAR_CONFIG, defaultAvatarConfig, PLAYER_AVATARS, PLAYER_AVATAR_NAMES, type AvatarConfig, type PlayerAvatarId } from "@/lib/player-avatars";
 import { asset } from "@/lib/game-assets";
 import { cosmeticLayers, PIXEL_ASSETS, pixelAssetUrl, roleCardAsset } from "@/lib/pixel-assets";
 import { PixelArtImage } from "@/components/pixel-art-image";
@@ -160,19 +160,39 @@ export const AVATAR_CONFIG_FIELDS: { key: keyof AvatarConfig; label: string; val
   { key: "accessory", label: "Aksesuar", values: ["Yok", "Maske", "Atkı", "Tüy", "Çiçek"] },
 ];
 
-export function AvatarConfigEditor({ config, disabled, onChange }: {
+export function AvatarConfigEditor({ avatar, name, config, disabled, onChange }: {
+  avatar: string;
+  name: string;
   config: AvatarConfig;
   disabled?: boolean;
   onChange: (config: AvatarConfig) => void;
 }) {
   return (
     <div className="avatar-config-editor" aria-label="Karakter parçaları">
+      <div className="avatar-config-preview">
+        <span className="avatar-config-sprite"><CharacterSprite avatar={avatar} config={config} fullBody /></span>
+        <span><strong>{name}</strong><small>{PLAYER_AVATAR_NAMES[avatar as PlayerAvatarId] ?? "Köylü"}</small></span>
+        <button
+          type="button"
+          className="button button-secondary button-small avatar-config-random"
+          disabled={disabled}
+          onClick={() => onChange({
+            skin: Math.floor(Math.random() * 4),
+            hairStyle: Math.floor(Math.random() * 4),
+            hairColor: Math.floor(Math.random() * 5),
+            outfitColor: Math.floor(Math.random() * 6),
+            accessory: Math.floor(Math.random() * 5),
+          })}
+        >
+          Rastgele
+        </button>
+      </div>
       {AVATAR_CONFIG_FIELDS.map(({ key, label, values }) => (
         <div className="avatar-config-control" key={key}>
-          <span>{label}</span>
-          <button type="button" aria-label={`${label} önceki`} disabled={disabled} onClick={() => onChange({ ...config, [key]: (config[key] + values.length - 1) % values.length })}>−</button>
+          <span className="avatar-config-label">{label}</span>
+          <button type="button" aria-label={`${label} önceki`} disabled={disabled} onClick={() => onChange({ ...config, [key]: (config[key] + values.length - 1) % values.length })}>◀</button>
           <strong>{values[config[key]]}</strong>
-          <button type="button" aria-label={`${label} sonraki`} disabled={disabled} onClick={() => onChange({ ...config, [key]: (config[key] + 1) % values.length })}>+</button>
+          <button type="button" aria-label={`${label} sonraki`} disabled={disabled} onClick={() => onChange({ ...config, [key]: (config[key] + 1) % values.length })}>▶</button>
         </div>
       ))}
     </div>
@@ -206,7 +226,7 @@ export function AvatarPicker({ player, players, disabled, onChange, onRandom }: 
             disabled={isDisabled}
             onClick={() => onChange(avatar)}
           >
-            <span className="avatar-option-sprite"><CharacterSprite avatar={avatar} config={player.cosmetics.avatarConfig} fullBody /></span>
+            <span className="avatar-option-sprite"><CharacterSprite avatar={avatar} config={selected ? player.cosmetics.avatarConfig : defaultAvatarConfig(avatar)} fullBody /></span>
             <strong>{PLAYER_AVATAR_NAMES[avatar]}</strong>
             <small>{status}</small>
           </button>

@@ -110,14 +110,14 @@ h2 { font-size: 21px; letter-spacing: -.04em; }
 .player-card.vote-target { border-color: #725d43; background: #211c25; }
 .player-card.vote-target:hover { border-color: var(--gold); background: #302530; }
 .player-card.vote-selected { border: 2px solid var(--gold); background: #392b31; box-shadow: inset 0 0 0 2px #efc87533, 0 0 10px #efc87544; }
-.player-card.dead { opacity: .42; filter: grayscale(.65); }
+.player-card.dead { opacity: .9; border-color:#665760; background:#211c24; }
 .avatar { position:relative; width: 46px; height: 46px; flex: 0 0 46px; display:block; overflow:hidden; border: 2px solid #80556c; background:#261a2a; }
 .character-sprite { display:block; width:100%; height:100%; image-rendering:pixelated; image-rendering:crisp-edges; }
 .character-sprite svg { display:block; width:100%; height:100%; shape-rendering:crispEdges; image-rendering:pixelated; image-rendering:crisp-edges; }
 .avatar-layer { position:absolute; inset:0; width:100%; height:100%; }
-.avatar-dead { filter:grayscale(.85) brightness(.7); }
-.death-art-overlay { position:absolute; z-index:8; inset:0; display:grid; place-items:center; background:#10191b55; }
-.death-art-image { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; opacity:.95; }
+.avatar-dead { filter:grayscale(.25) brightness(.95); border-color:#9c8794; background:#352b36; }
+.death-art-overlay { position:absolute; z-index:8; inset:0; display:grid; place-items:center; background:#17111c22; }
+.death-art-image { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; opacity:1; }
 .death-art-placeholder { color:#f0d7b3; font-size:24px; line-height:1; text-shadow:1px 1px #2b2023; }
 .avatar-action-overlay,.avatar-garlic-overlay,.avatar-mayor-overlay { position:absolute; z-index:10; display:grid; place-items:center; width:18px; height:18px; padding:1px; border:1px solid #d5bd79; background:#13201ded; }
 .avatar-action-overlay { top:-2px; right:-2px; }
@@ -240,6 +240,23 @@ h2 { font-size: 21px; letter-spacing: -.04em; }
 .avatar-option small { overflow:hidden; max-width:100%; color:#a99ab1; font-size:7px; text-overflow:ellipsis; white-space:nowrap; }
 .avatar-option-sprite { position:relative; display:block; width:38px; height:62px; overflow:hidden; image-rendering:pixelated; }
 .avatar-option-sprite .character-sprite { filter:drop-shadow(1px 2px 0 #08060b99); }
+.avatar-preview-row { display:flex; align-items:center; gap:12px; margin:14px 0; padding:10px; border:1px solid #55435d; background:#1b1721; }
+.avatar-preview-row > div { display:grid; gap:4px; }
+.avatar-preview-row strong { color:#f1e4f0; font-size:13px; }
+.avatar-preview-row span:not(.avatar) { color:#a99ab1; font-size:10px; }
+.avatar-config-editor { display:grid; gap:6px; margin-top:12px; }
+.avatar-config-preview { display:flex; align-items:center; gap:12px; min-height:72px; padding:8px 10px; border:1px solid #55435d; background:#1b1721; }
+.avatar-config-sprite { position:relative; display:block; width:38px; height:58px; flex:0 0 38px; image-rendering:pixelated; }
+.avatar-config-preview > span:nth-child(2) { display:grid; gap:5px; min-width:0; }
+.avatar-config-preview strong { overflow:hidden; color:#f1e4f0; font-size:12px; text-overflow:ellipsis; white-space:nowrap; }
+.avatar-config-preview small { color:#a99ab1; font-size:9px; }
+.avatar-config-random { width:auto; margin-left:auto; }
+.avatar-config-control { display:grid; grid-template-columns:minmax(74px,1fr) 34px minmax(75px,1fr) 34px; align-items:center; gap:8px; min-height:42px; padding:5px 8px; border:1px solid #3c3044; background:#191520; }
+.avatar-config-label { color:#c8bbcc; font-size:11px; }
+.avatar-config-control strong { color:#f0d7b3; font-size:11px; text-align:center; }
+.avatar-config-control button { display:grid; place-items:center; width:32px; height:30px; padding:0; border:1px solid #70556f; background:#2b2031; color:#e7c9ed; font-size:10px; }
+.avatar-config-control button:hover:not(:disabled) { border-color:#d2957d; background:#392331; }
+.avatar-config-control button:disabled,.avatar-config-random:disabled { opacity:.45; cursor:not-allowed; }
 .avatar-lock-actions { justify-content:flex-start; margin-top:12px; }
 .avatar-lock-actions .button { width:auto; }
 .village-npcs { position:absolute; z-index:2; left:1%; right:1%; bottom:5%; height:64%; display:flex; align-content:flex-end; align-items:flex-end; justify-content:center; flex-wrap:wrap; gap:0 2px; overflow:hidden; pointer-events:none; }

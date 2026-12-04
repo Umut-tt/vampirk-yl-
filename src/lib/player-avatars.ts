@@ -35,6 +35,29 @@ export const DEFAULT_AVATAR_CONFIG: AvatarConfig = {
   accessory: 0,
 };
 
+const DEFAULT_OUTFIT_COLORS: Record<PlayerAvatarId, number> = {
+  "villager-01": 0,
+  "villager-02": 4,
+  "villager-03": 1,
+  "villager-04": 3,
+  "villager-05": 5,
+  "villager-06": 2,
+  "villager-07": 3,
+  "villager-08": 1,
+  "villager-09": 4,
+  "villager-10": 5,
+  "villager-11": 0,
+  "villager-12": 3,
+  "villager-13": 2,
+  "villager-14": 1,
+  "villager-15": 5,
+  "villager-16": 4,
+};
+
+export function defaultAvatarConfig(avatar: PlayerAvatarId): AvatarConfig {
+  return { ...DEFAULT_AVATAR_CONFIG, outfitColor: DEFAULT_OUTFIT_COLORS[avatar] };
+}
+
 export const PLAYER_AVATAR_NAMES: Record<PlayerAvatarId, string> = {
   "villager-01": "Ekinci",
   "villager-02": "Oduncu",
