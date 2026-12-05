@@ -29,6 +29,12 @@ export function FlipCard({ role, width = 280, holdToReveal = true, onReveal }: {
   useEffect(() => () => {
     if (revealTimer.current) clearTimeout(revealTimer.current);
   }, []);
+  const cardStyle: React.CSSProperties & { "--flip-card-width": string } = {
+    "--flip-card-width": `${width}px`,
+    perspective: 900,
+    touchAction: "none",
+    cursor: "pointer",
+  };
   const face: React.CSSProperties = { position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain', backfaceVisibility: 'hidden' };
   return (
     <div
@@ -55,7 +61,7 @@ export function FlipCard({ role, width = 280, holdToReveal = true, onReveal }: {
       onBlur={holdToReveal ? () => set(false) : undefined}
       onClick={!holdToReveal ? () => set(!flippedRef.current) : undefined}
       onContextMenu={(event) => event.preventDefault()}
-      style={{ width, aspectRatio: '140 / 212', perspective: 900, touchAction: 'none', cursor: 'pointer' }}
+      style={cardStyle}
     >
       <div style={{ position: 'relative', width: '100%', height: '100%', transformStyle: 'preserve-3d', transition: 'transform .7s cubic-bezier(.3,1.2,.4,1)', transform: flipped ? 'rotateY(180deg)' : 'none' }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}

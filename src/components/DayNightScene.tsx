@@ -54,9 +54,9 @@ export function DayNightScene({ scene, sound = false, children, className = '', 
     }}>
       {(Object.keys(FILE) as Scene[]).map((s) => (
         // eslint-disable-next-line @next/next/no-img-element
-        <img key={s} className={`pixel scene-image scene-image-${s}`} src={asset(FILE[s])} alt="" draggable={false} loading="eager"
+        <img key={s} className={`pixel scene-image scene-image-${s}${s === scene ? ' scene-active' : ' scene-inactive'}`} src={asset(FILE[s])} alt="" draggable={false} loading="eager"
           onLoad={() => setLoadedScenes((loaded) => loaded.has(s) ? loaded : new Set(loaded).add(s))}
-          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: s === 'field' ? '50% 56%' : '50% 60%', opacity: s === scene ? 1 : 0, transition: `opacity ${SCENE_TRANSITION_MS}ms ease` }} />
+          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: s === 'field' ? '50% 56%' : '50% 60%', opacity: s === scene ? 1 : 0, transition: `opacity ${SCENE_TRANSITION_MS}ms ease, transform ${SCENE_TRANSITION_MS}ms cubic-bezier(.2,.7,.25,1)` }} />
       ))}
       {scene === 'field' && TORCHES.map(([x, y], i) => (
         <div key={i} className="fx-flicker" style={{ position: 'absolute', left: `${x}%`, top: `${y}%`, width: '22%', aspectRatio: '1', transform: 'translate(-50%,-50%)', background: 'radial-gradient(circle, rgba(255,170,60,.35), transparent 65%)', mixBlendMode: 'screen', pointerEvents: 'none', animationDelay: `${i * 0.37}s` }} />
