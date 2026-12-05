@@ -609,6 +609,14 @@ function RoomScreen({
   const [errorPhase, setErrorPhase] = useState<RoomView["phase"] | null>(null);
   const [playAgainBusy, setPlayAgainBusy] = useState(false);
   const [orientationHintDismissed, setOrientationHintDismissed] = useState(false);
+  // Tıklanan işlem sunucudan dönene kadar ekranda hemen gösterilir; çift gönderim engellenir.
+  const [pending, setPending] = useState<{ action: string; value?: string | number } | null>(null);
+  // Yanıt sıralaması: işlem sürerken veya işlemden önce başlamış bir yoklama yanıtı,
+  // yeni durumu eskisiyle ezmesin (tıklama "algılanmadı" görünmesinin asıl sebebi).
+  const requestSeq = useRef(0);
+  const lastMutationSeq = useRef(0);
+  const actsInFlight = useRef(0);
+  const refreshInFlight = useRef(false);
   const inviteUrl = typeof window !== "undefined" ? `${window.location.origin}/?room=${room.code}` : "";
   const alivePlayers = room.players.filter((player) => player.alive);
   const me = room.me;
@@ -665,11 +673,18 @@ function RoomScreen({
   }
 
   const refresh = useCallback(async () => {
+    if (refreshInFlight.current) return;
+    refreshInFlight.current = true;
+    const seq = ++requestSeq.current;
     try {
-      setRoom(await httpGameService.readRoom(room.code, session.token));
+      const next = await httpGameService.readRoom(room.code, session.token);
+      if (actsInFlight.current === 0 && seq > lastMutationSeq.current) setRoom(next);
     } catch (cause) {
+      if (actsInFlight.current > 0) return;
       setError(cause instanceof Error ? cause.message : "Oda bağlantısı kesildi.");
       setErrorPhase(room.phase);
+    } finally {
+      refreshInFlight.current = false;
     }
   }, [room.code, room.phase, session.token, setRoom]);
 
@@ -698,12 +713,19 @@ function RoomScreen({
 
   async function act(action: string, value?: string | number): Promise<boolean> {
     const isPlayAgain = action === "play-again";
+    const tracked = action !== "score";
+    if (tracked && pending && pending.action === action && pending.value === value) return false;
     setError("");
     setErrorPhase(null);
     setRetryAction(null);
     if (isPlayAgain) setPlayAgainBusy(true);
+    const marker = { action, value };
+    if (tracked) setPending(marker);
+    actsInFlight.current += 1;
     try {
-      setRoom(await httpGameService.act(room.code, session.token, action, value));
+      const next = await httpGameService.act(room.code, session.token, action, value);
+      lastMutationSeq.current = ++requestSeq.current;
+      setRoom(next);
       if (action === "night-action" || action === "witch-heal" || action === "witch-poison") sfx.secret();
       if (action === "vote") sfx.play("vote");
       return true;
@@ -714,9 +736,13 @@ function RoomScreen({
       if (conflict || isPlayAgain) setRetryAction({ action, value });
       return false;
     } finally {
+      actsInFlight.current -= 1;
+      if (tracked) setPending((current) => (current === marker ? null : current));
       if (isPlayAgain) setPlayAgainBusy(false);
     }
   }
+
+  const isPending = (action: string) => pending?.action === action;
 
   async function updateAvatar(action: string, avatar?: string) {
     setAvatarBusy(true);
@@ -874,7 +900,7 @@ function RoomScreen({
           </div>
         </div>}
         {room.isHost
-          ? <><button className="button button-small lobby-start-button" disabled={room.players.length < needed || !allCharactersLocked} onClick={() => void act("start")}>GİZLİ ROLLERİ DAĞIT · BAŞLAT</button>{!allCharactersLocked && <p className="note">Oyunu başlatmak için tüm oyuncuların farklı bir karakteri kilitlemesi gerekir.</p>}</>
+          ? <><button className="button button-small lobby-start-button" disabled={room.players.length < needed || !allCharactersLocked || isPending("start")} aria-busy={isPending("start")} onClick={() => void act("start")}>GİZLİ ROLLERİ DAĞIT · BAŞLAT</button>{!allCharactersLocked && <p className="note">Oyunu başlatmak için tüm oyuncuların farklı bir karakteri kilitlemesi gerekir.</p>}</>
           : <div className="action-hint">Kurucu oyun ayarlarını tamamlayınca herkes kendi rolünü gizlice açacak.</div>}
       </div>;
     }
@@ -885,10 +911,10 @@ function RoomScreen({
         <p>Telefonunu masada gizle. Kartı basılı tutarak rolünü ve görevini gör. Diğer oyuncular senin rol kartına erişemez.</p>
         {me.role && <FlipCard key={me.role} role={me.role} onReveal={() => setRoleViewed(true)} />}
         <div className="game-actions role-ready-actions">
-          <button className="button button-small" disabled={!roleViewed || room.meReady} onClick={() => void act("role-ready")}>
+          <button className="button button-small" disabled={!roleViewed || room.meReady || isPending("role-ready")} aria-busy={isPending("role-ready")} onClick={() => void act("role-ready")}>
             {room.meReady ? "HAZIRSIN ✓" : "HAZIRIM"}
           </button>
-          {room.isHost && <button className="button button-secondary button-small" onClick={() => void act("begin-night")}>HERKES İÇİN GECEYİ BAŞLAT</button>}
+          {room.isHost && <button className="button button-secondary button-small" disabled={isPending("begin-night")} aria-busy={isPending("begin-night")} onClick={() => void act("begin-night")}>HERKES İÇİN GECEYİ BAŞLAT</button>}
         </div>
         <p className="note">Tüm oyuncular hazır olduğunda gece otomatik başlar. Kurucu beklemeden ilerletebilir.</p>
       </>;
@@ -920,7 +946,7 @@ function RoomScreen({
         </div>}
         {me.role === "VAMPIRE" && <div className="note">Vampir takım arkadaşların sağ panelde işaretli görünür. İşaretler yalnızca vampirlere açıktır.</div>}
         {me.garlic > 0 && <div className="garlic-inventory"><GarlicArtwork shield />Envanterinde {me.garlic} sarımsak var; saldırı hedefi olursan otomatik tüketilir.</div>}
-        {room.isHost && <div className="room-actions" style={{ padding: "14px 0 0", border: 0 }}><button className="button button-secondary button-small" onClick={() => void act("end-night")}>GECEYİ BİTİR</button></div>}
+        {room.isHost && <div className="room-actions" style={{ padding: "14px 0 0", border: 0 }}><button className="button button-secondary button-small" disabled={isPending("end-night")} aria-busy={isPending("end-night")} onClick={() => void act("end-night")}>GECEYİ BİTİR</button></div>}
       </>;
     }
     if (room.phase === "HUNTER_CHOICE") {
@@ -938,7 +964,7 @@ function RoomScreen({
           <span className="eyebrow">GECE {room.night} SONUCU · İZLEYİCİ</span>
           <h2>Öldün. Kurucu oylamayı başlatacak.</h2>
           <p>{killed.length ? `${killed.join(", ")} gece elendi. ` : "Bu gece kimse elenmedi. "}Gün doğdu; oy kullanamazsın ama masayı izleyebilirsin.</p>
-          {room.isHost && !room.winner && <div className="room-actions" style={{ padding: "14px 0 0", border: 0 }}><button className="button button-small" onClick={() => void act("start-vote")}>GÜNDÜZ OYLAMASINA GEÇ</button></div>}
+          {room.isHost && !room.winner && <div className="room-actions" style={{ padding: "14px 0 0", border: 0 }}><button className="button button-small" disabled={isPending("start-vote")} aria-busy={isPending("start-vote")} onClick={() => void act("start-vote")}>GÜNDÜZ OYLAMASINA GEÇ</button></div>}
         </>;
       }
       const killed = room.nightResult?.killedPlayerIds.map((id) => room.players.find((player) => player.id === id)?.name).filter(Boolean) ?? [];
@@ -956,7 +982,7 @@ function RoomScreen({
         {room.nightResult?.garlicSaved && <div className="result-box fx-glow">Sarımsak koruması saldırıyı engelledi.</div>}
         {!room.nightResult?.attackAgreed && <p>Vampirler ortak bir hedefte anlaşamadı.</p>}
         {awardNames?.length ? <div className="result-box">Hasat birincisi: {awardNames.join(", ")} · {room.settings.reward === "garlic" ? "sonraki gece sarımsak koruması kazandı." : "sonraki oylama için +1 oy ağırlığı kazandı."}</div> : null}
-        {room.winner ? <div className="result-box">{winnerName}</div> : room.isHost && <div className="room-actions" style={{ padding: "14px 0 0", border: 0 }}><button className="button button-small" onClick={() => void act("start-vote")}>GÜNDÜZ OYLAMASINA GEÇ</button></div>}
+        {room.winner ? <div className="result-box">{winnerName}</div> : room.isHost && <div className="room-actions" style={{ padding: "14px 0 0", border: 0 }}><button className="button button-small" disabled={isPending("start-vote")} aria-busy={isPending("start-vote")} onClick={() => void act("start-vote")}>GÜNDÜZ OYLAMASINA GEÇ</button></div>}
       </>;
     }
     if (room.phase === "VOTING") {
@@ -971,8 +997,8 @@ function RoomScreen({
         {me.role === "MAYOR" && <div className="action-hint">Muhtar olarak oyun iki oy ağırlığında; rozetin yalnızca kendi ekranında görünür.</div>}
         {result && <><div className="vote-results-label">OY DAĞILIMI</div><div className="vote-list">{Object.entries(result.counts).map(([id, count]) => <span className="vote-pill" key={id}>{room.players.find((player) => player.id === id)?.name}: {count}</span>)}</div><p className="note">Gösterilen oy sayıları varsa Muhtarın çift oyunu ve ek oy ödülünü içerir.</p></>}
         {result && room.winner && <div className="result-box">{winnerName}</div>}
-        {result && room.isHost && !room.winner && <div className="room-actions" style={{ padding: "14px 0 0", border: 0 }}><button className="button button-small" onClick={() => void act("next-night")}>GECE {room.night + 1}&apos;E GEÇ</button></div>}
-        {!result && room.isHost && <div className="room-actions" style={{ padding: "14px 0 0", border: 0 }}><button className="button button-secondary button-small" onClick={() => void act("finish-vote")}>OYLAMAYI BİTİR</button></div>}
+        {result && room.isHost && !room.winner && <div className="room-actions" style={{ padding: "14px 0 0", border: 0 }}><button className="button button-small" disabled={isPending("next-night")} aria-busy={isPending("next-night")} onClick={() => void act("next-night")}>GECE {room.night + 1}&apos;E GEÇ</button></div>}
+        {!result && room.isHost && <div className="room-actions" style={{ padding: "14px 0 0", border: 0 }}><button className="button button-secondary button-small" disabled={isPending("finish-vote")} aria-busy={isPending("finish-vote")} onClick={() => void act("finish-vote")}>OYLAMAYI BİTİR</button></div>}
       </>;
     }
     return <>
@@ -1057,14 +1083,20 @@ function RoomScreen({
                 : room.seerLooksRemaining > 0
                   ? `Bakma hakkın: ${room.seerLooksRemaining}/${room.seerLookQuota}`
                   : "Bakma hakkın kalmadı."}</strong>
-              {!room.seerLookedTonight && <button className="button button-secondary button-small" type="button" onClick={() => void act("seer-skip")}>BU GECE BAKMA</button>}
+              {!room.seerLookedTonight && <button className="button button-secondary button-small" type="button" disabled={isPending("seer-skip")} aria-busy={isPending("seer-skip")} onClick={() => void act("seer-skip")}>BU GECE BAKMA</button>}
               {room.seerResult !== null && room.seerResult !== undefined && <span className="seer-result-text">İncelediğin kişi {room.seerResult ? "VAMPİR." : "vampir değil."}</span>}
             </div>}
             <div className="players-list">
               {room.players.map((player) => {
                 const count = room.vampireTargetCounts[player.id] ?? 0;
                 const isVampireTeammate = me.role === "VAMPIRE" && player.role === "VAMPIRE" && player.id !== me.id;
-                const selected = room.phase === "NIGHT" && me.role === "WITCH"
+                const pendingTargetAction = room.phase === "HUNTER_CHOICE" ? "hunter-shot"
+                  : room.phase === "VOTING" ? "vote"
+                    : room.phase === "NIGHT" && me.role === "WITCH" ? (witchMode === "heal" ? "witch-heal" : "witch-poison")
+                      : room.phase === "NIGHT" ? "night-action" : null;
+                const pendingTarget = pending && pending.action === pendingTargetAction ? String(pending.value) : null;
+                const selected = pendingTarget !== null ? player.id === pendingTarget
+                  : room.phase === "NIGHT" && me.role === "WITCH"
                   ? player.id === (witchMode === "heal" ? room.witchHealTarget : room.witchPoisonTarget)
                   : room.phase === "NIGHT" ? player.id === currentTarget
                     : room.phase === "VOTING" && player.id === room.myVoteTarget;
