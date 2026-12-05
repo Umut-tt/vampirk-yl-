@@ -1,0 +1,34 @@
+# Değişiklik Günlüğü
+
+En yeni kayıt en üstte. Her kayıt: tarih, ne değişti, hangi dosyalar.
+
+## 2026-12-05 — Gözcü ve Cadı kuralları, yatay düzen, görsel yolları
+
+- Gözcü: gecede en fazla bir bakış. İlk seçim kilitlenir, hak hemen düşer; aynı gece ikinci bakış ve sonradan pas geçme reddedilir. Toplam hak `max(1, floor(oyuncu/3))`. (`src/lib/game.ts`, `src/app/page.tsx`)
+- Cadı: iyileştirme artık "koruma iksiri". Yalnızca yaşayan oyuncu seçilir; vampir o gece ona saldırırsa ölmez. Saldırı olmasa da hak harcanır. Ölüler diriltilemez. Gün sonucunda "Cadının iksiri saldırıyı engelledi" yazar (`nightResult.witchSaved`).
+- 740×360 yatay ekranda lobi başlat düğmesi ve rol kartı düğmeleri panelin altına yapışıyor (`globals.css`).
+- `pixel-assets.ts`: kart, ölüm, köy sahnesi ve sarımsak yolları `public/game/` PNG'lerine bağlandı.
+- Testler yeni kurallara göre güncellendi: `seer-quota`, `farm-layout`, `badges-privacy`, `night-three-game-over`. 11/11 e2e testi bellek modunda geçti, `next build` başarılı. Supabase modu test edilmedi.
+- README oyun kuralları güncellendi.
+
+## 2026-12-05 — Önceki asset bulgusu düzeltildi, proje bağlamı güncellendi
+
+- `PixelImg.tsx` ve `game-assets.ts` okundu. Aktif yol `/game/<ad>.png`, yani `public/game/`. Önceki "kritik kırık asset" bulgusu bu bileşenler için yanlıştı. Düzeltildi.
+- Yeni master prompt alındı: repo `Umut-tt/vampirk-yl-`, dal `feat/gameplay-polish`, Vercel önizleme bağlantısı. `proje-ozeti.md` bunları ve oyun kurallarını içerecek şekilde güncellendi.
+- `teknik-borc.md`: branch uyuşmazlığı, gözcü hakkı formülü ve gece döngüsü eklendi. `pixel-assets.ts` kullanımı açık bırakıldı.
+- Proje kodu değiştirilmedi.
+
+## 2026-12-05 — Asset yolu doğrulaması (yalnızca okuma)
+
+- `src/lib/pixel-assets.ts` okundu ve `public/` ağacı listelendi.
+- Bulgu: manifest `public/assets/...` yollarını bekliyor, ama bu klasörler boş. PNG'ler `public/game/` altında. Ayrıntı `teknik-borc.md` içinde.
+- Güncellenen beyin dosyaları: `teknik-borc.md`, `dosya-haritasi.md`, bu kayıt.
+- Proje kodu değiştirilmedi.
+
+## 2026-12-05 — Beyin klasörü oluşturuldu
+
+- Proje klasörü tarandı (node_modules, .next, .git ve test-results hariç).
+- Okunan dosyalar: `AGENT_MEMORY.md`, `README.md`, `package.json`, `vercel.json`, `vk-kit/README.md`.
+- Listelenen dosyalar: `src/`, `supabase/`, `tests/`, görsel klasörü.
+- Oluşturulan: `beyin/README.md`, `proje-ozeti.md`, `dosya-haritasi.md`, `degisiklik-gunlugu.md`, `teknik-borc.md`.
+- Proje kodu değiştirilmedi.

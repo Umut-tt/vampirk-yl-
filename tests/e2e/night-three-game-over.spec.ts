@@ -35,7 +35,9 @@ type RoomViewFixture = {
   isMyHunterChoice: boolean;
   witchHealTarget: string | null;
   witchPoisonTarget: string | null;
-  seerResult: boolean | null;
+  seerResult?: boolean | null;
+  seerLookQuota?: number;
+  seerLooksRemaining?: number;
   nightResult: { attackAgreed: boolean; saved: boolean; garlicSaved: boolean; killedPlayerIds: string[]; awardedPlayerIds: string[] } | null;
   voteResult: { counts: Record<string, number>; eliminatedPlayerId: string | null } | null;
   hasVoted: boolean;
@@ -125,7 +127,7 @@ test("UI completes the third-night harvest and the game-over vote", async ({ bro
     await expect(game.locator(".farm-plot")).toHaveCount(3);
     for (let index = 0; index < 3; index += 1) {
       await game.locator(`[data-plot-index="${index}"]`).click();
-      await expect(game.locator(".field-game-hud .score-chip").first()).toHaveText(`PUAN ${index + 1}`);
+      await expect(game.locator(".field-game-hud .score-chip").filter({ hasText: /^PUAN / })).toHaveText(`PUAN ${index + 1}`);
     }
 
     await expect(game).toBeHidden({ timeout: 20_000 });
@@ -237,7 +239,9 @@ test("UI completes the third-night harvest and the game-over vote", async ({ bro
       expect(view.isMyHunterChoice).toBeFalsy();
       expect(view.witchHealTarget).toBeNull();
       expect(view.witchPoisonTarget).toBeNull();
-      expect(view.seerResult).toBeNull();
+      expect(view).not.toHaveProperty("seerResult");
+      expect(view).not.toHaveProperty("seerLookQuota");
+      expect(view).not.toHaveProperty("seerLooksRemaining");
       expect(view.nightResult).toBeNull();
       expect(view.voteResult).toBeNull();
       expect(view.hasVoted).toBeFalsy();

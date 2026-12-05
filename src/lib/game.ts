@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { DEFAULT_VILLAGE_NAME } from "@/lib/game-constants";
+import { DEFAULT_VILLAGE_NAME, seerLookQuota } from "@/lib/game-constants";
 import { defaultAvatarConfig, PLAYER_AVATARS, type AvatarConfig, type PlayerAvatarId } from "@/lib/player-avatars";
 import { farmBeaverCount, farmNightSeed, FARM_MAX_CROPS } from "@/lib/farm-config";
 import { validatePlayerName } from "@/lib/player-name";
@@ -56,11 +56,13 @@ interface Player {
   voteBonus: number;
   witchHealUsed: boolean;
   witchPoisonUsed: boolean;
+  seerLooksUsed: number;
 }
 
 interface NightResult {
   attackAgreed: boolean;
   saved: boolean;
+  witchSaved?: boolean;
   garlicSaved: boolean;
   killedPlayerIds: string[];
   awardedPlayerIds: string[];
@@ -87,6 +89,7 @@ export interface RoomState {
   vampireTargets: Record<string, string>;
   doctorTarget: string | null;
   seerTarget: string | null;
+  seerLookQuota: number;
   witchHealTarget: string | null;
   witchPoisonTarget: string | null;
   roleRevealReadyIds: string[];
@@ -137,7 +140,10 @@ export interface RoomView {
   isMyHunterChoice: boolean;
   witchHealTarget: string | null;
   witchPoisonTarget: string | null;
-  seerResult: boolean | null;
+  seerResult?: boolean | null;
+  seerLookQuota?: number;
+  seerLooksRemaining?: number;
+  seerLookedTonight?: boolean;
   nightResult: NightResult | null;
   voteResult: RoomState["voteResult"];
   hasVoted: boolean;
@@ -298,20 +304,20 @@ function resolveNight(room: RoomState) {
       : null;
   const savedByDoctor = Boolean(agreedTarget && room.doctorTarget === agreedTarget);
   const target = agreedTarget ? room.players.find((player) => player.id === agreedTarget) : undefined;
-  const savedByGarlic = Boolean(agreedTarget && !savedByDoctor && target && target.garlic > 0);
+  // Cadının iksiri: gece başında seçilen yaşayan oyuncuyu vampir saldırısından korur.
+  // Hedef saldırıya uğramasa da hak harcanır; ölmüş oyuncular diriltilemez.
+  const healTarget = room.witchHealTarget
+    ? room.players.find((player) => player.id === room.witchHealTarget && player.alive)
+    : undefined;
+  if (healTarget) {
+    const witch = room.players.find((player) => player.role === "WITCH");
+    if (witch) witch.witchHealUsed = true;
+  }
+  const savedByWitch = Boolean(agreedTarget && !savedByDoctor && healTarget?.id === agreedTarget);
+  const savedByGarlic = Boolean(agreedTarget && !savedByDoctor && !savedByWitch && target && target.garlic > 0);
   if (savedByGarlic && target) target.garlic -= 1;
   const deaths = new Set<string>();
-  if (agreedTarget && !savedByDoctor && !savedByGarlic) deaths.add(agreedTarget);
-  const revivedPlayerId = room.witchHealTarget;
-  if (revivedPlayerId) {
-    const revived = room.players.find((player) => player.id === revivedPlayerId);
-    if (revived) {
-      deaths.delete(revivedPlayerId);
-      revived.alive = true;
-      const witch = room.players.find((player) => player.role === "WITCH");
-      if (witch) witch.witchHealUsed = true;
-    }
-  }
+  if (agreedTarget && !savedByDoctor && !savedByWitch && !savedByGarlic) deaths.add(agreedTarget);
   const poisonedPlayerId = room.witchPoisonTarget;
   if (poisonedPlayerId) {
     const poisoned = room.players.find((player) => player.id === poisonedPlayerId);
@@ -359,6 +365,7 @@ function resolveNight(room: RoomState) {
   room.nightResult = {
     attackAgreed: Boolean(agreedTarget),
     saved: savedByDoctor,
+    witchSaved: savedByWitch,
     garlicSaved: savedByGarlic,
     killedPlayerIds,
     awardedPlayerIds,
@@ -425,9 +432,19 @@ function view(room: RoomState, player: Player): RoomView {
     isMyHunterChoice: room.phase === "HUNTER_CHOICE" && room.pendingHunterIds[0] === player.id,
     witchHealTarget: room.phase === "NIGHT" && player.role === "WITCH" ? room.witchHealTarget : null,
     witchPoisonTarget: room.phase === "NIGHT" && player.role === "WITCH" ? room.witchPoisonTarget : null,
-    seerResult: player.role === "SEER" && room.phase === "NIGHT" && room.seerTarget
-      ? room.players.find((item) => item.id === room.seerTarget)?.role === "VAMPIRE"
-      : null,
+    ...(player.role === "SEER" && room.phase !== "LOBBY" ? (() => {
+      const quota = room.seerLookQuota ?? seerLookQuota(room.players.length);
+      return {
+        seerLookQuota: quota,
+        seerLooksRemaining: Math.max(0, quota - (player.seerLooksUsed ?? 0)),
+        seerLookedTonight: room.phase === "NIGHT" && Boolean(room.seerTarget),
+        ...(room.phase === "NIGHT" ? {
+          seerResult: room.seerTarget
+            ? room.players.find((item) => item.id === room.seerTarget)?.role === "VAMPIRE"
+            : null,
+        } : {}),
+      };
+    })() : {}),
     nightResult: room.phase === "DAY_RESULT" || room.phase === "VOTING" || room.phase === "GAME_OVER"
       ? room.nightResult
       : null,
@@ -486,6 +503,7 @@ export function createRoom(input: {
     voteBonus: 0,
     witchHealUsed: false,
     witchPoisonUsed: false,
+    seerLooksUsed: 0,
   };
   const room: RoomState = {
     code,
@@ -508,6 +526,7 @@ export function createRoom(input: {
     vampireTargets: {},
     doctorTarget: null,
     seerTarget: null,
+    seerLookQuota: 0,
     witchHealTarget: null,
     witchPoisonTarget: null,
     roleRevealReadyIds: [],
@@ -545,6 +564,7 @@ export function joinRoom(codeInput: string, nameInput: string, avatarInput?: str
     voteBonus: 0,
     witchHealUsed: false,
     witchPoisonUsed: false,
+    seerLooksUsed: 0,
   };
   room.players.push(player);
   return { token: player.token, room: view(room, player) };
@@ -628,7 +648,9 @@ export function mutateRoom(code: string, token: string, action: string, value?: 
       item.role = roles[index];
       item.avatarLocked = true;
       item.score = null;
+      item.seerLooksUsed = 0;
     });
+    room.seerLookQuota = seerLookQuota(room.players.length);
     room.phase = "ROLE_REVEAL";
     room.night = 1;
     room.deadline = null;
@@ -656,11 +678,13 @@ export function mutateRoom(code: string, token: string, action: string, value?: 
       item.voteBonus = 0;
       item.witchHealUsed = false;
       item.witchPoisonUsed = false;
+      item.seerLooksUsed = 0;
     });
     room.lastProtectedId = null;
     room.vampireTargets = {};
     room.doctorTarget = null;
     room.seerTarget = null;
+    room.seerLookQuota = 0;
     room.witchHealTarget = null;
     room.witchPoisonTarget = null;
     room.roleRevealReadyIds = [];
@@ -711,16 +735,25 @@ export function mutateRoom(code: string, token: string, action: string, value?: 
       if (target.id === room.lastProtectedId) fail("Doktor aynı kişiyi art arda iki gece koruyamaz.");
       room.doctorTarget = target.id;
     } else if (player.role === "SEER") {
-      checkTarget(room, String(value));
-      room.seerTarget = String(value);
+      // Gecede en fazla bir bakış: ilk seçim kilitlenir ve hak hemen düşer.
+      if (room.seerTarget === String(value)) return view(room, player);
+      if (room.seerTarget) fail("Bu gece zaten bir oyuncuya baktın. Bir sonraki gece yeniden bakabilirsin.");
+      const quota = room.seerLookQuota ?? seerLookQuota(room.players.length);
+      if ((player.seerLooksUsed ?? 0) >= quota) fail("Gözcü bakma hakkın kalmadı.");
+      const target = checkTarget(room, String(value));
+      if (target.id === player.id) fail("Gözcü kendine bakamaz.");
+      room.seerTarget = target.id;
+      player.seerLooksUsed = (player.seerLooksUsed ?? 0) + 1;
     } else {
       fail("Bu rolün gece aksiyonu yok.");
     }
+  } else if (action === "seer-skip") {
+    if (room.phase !== "NIGHT" || !player.alive || player.role !== "SEER") fail("Gözcü seçimi şu anda kullanılamıyor.");
+    if (room.seerTarget) fail("Bu gece zaten bir oyuncuya baktın.");
   } else if (action === "witch-heal") {
     if (room.phase !== "NIGHT" || !player.alive || player.role !== "WITCH") fail("Cadı iyileştirmesi şu anda kullanılamıyor.");
     if (player.witchHealUsed) fail("İyileştirme hakkını kullandın.");
-    const target = room.players.find((item) => item.id === String(value));
-    if (!target) fail("Hedef geçerli değil.");
+    const target = checkTarget(room, String(value));
     room.witchHealTarget = target.id;
   } else if (action === "witch-poison") {
     if (room.phase !== "NIGHT" || !player.alive || player.role !== "WITCH") fail("Cadı zehri şu anda kullanılamıyor.");

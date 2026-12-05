@@ -10,7 +10,9 @@ type RoomViewFixture = {
   myVoteTarget: string | null;
   witchHealTarget: string | null;
   witchPoisonTarget: string | null;
-  seerResult: boolean | null;
+  seerResult?: boolean | null;
+  seerLookQuota?: number;
+  seerLooksRemaining?: number;
   lastProtectedId: string | null;
 };
 
@@ -123,7 +125,15 @@ test("private role badges stay owner-only; payload hides actions and garlic", as
       expect(view.witchHealTarget).toBe(view.me.role === "WITCH" ? villager.id : null);
       expect(view.witchPoisonTarget).toBeNull();
       expect(view.lastProtectedId).toBeNull();
-      expect(view.seerResult).toBe(view.me.role === "SEER" ? false : null);
+      if (view.me.role === "SEER") {
+        expect(view.seerResult).toBe(false);
+        expect(view.seerLookQuota).toBe(2);
+        expect(view.seerLooksRemaining).toBe(1);
+      } else {
+        expect(view).not.toHaveProperty("seerResult");
+        expect(view).not.toHaveProperty("seerLookQuota");
+        expect(view).not.toHaveProperty("seerLooksRemaining");
+      }
       expect(view.vampireTargetCounts).toEqual(view.me.role === "VAMPIRE" ? { [villager.id]: 1 } : {});
       for (const player of view.players) {
         if (player.id !== view.me.id) expect(player.role).toBeNull();
