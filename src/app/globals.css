@@ -653,3 +653,7 @@ h2 { font-size: 21px; letter-spacing: -.04em; }
   .home-screen .setup-ad-button { width: 100%; }
   .home-screen .extra-role-grid { grid-template-columns: 1fr; }
 }
+
+/* Gönderilen işlem sunucudan dönene kadar görünür geri bildirim. */
+.button[aria-busy="true"] { opacity:.65; cursor:progress; }
+.button[aria-busy="true"]::after { content:" …"; }
