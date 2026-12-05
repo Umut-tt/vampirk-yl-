@@ -14,7 +14,13 @@ import {
   type RoomState,
   type RoomView,
 } from "@/lib/game";
+import { DEFAULT_VILLAGE_NAME } from "@/lib/game-constants";
+import { DEFAULT_AVATAR_CONFIG } from "@/lib/player-avatars";
+import { farmNightSeed } from "@/lib/farm-config";
 import { createSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase-admin";
+
+const MAX_CAS_ATTEMPTS = 8;
+const roomLocks = new Map<string, Promise<void>>();
 
 export class GameConflictError extends Error {
   status = 409;
@@ -24,6 +30,26 @@ class RoomCodeCollisionError extends Error {}
 
 function tokenHash(token: string) {
   return createHash("sha256").update(token).digest("hex");
+}
+
+function waitBeforeCasRetry(attempt: number) {
+  const delay = 8 + Math.floor(Math.random() * 18 * (attempt + 1));
+  return new Promise((resolve) => setTimeout(resolve, delay));
+}
+
+async function withRoomLock<T>(code: string, operation: () => Promise<T>): Promise<T> {
+  const key = code.toUpperCase();
+  const previous = roomLocks.get(key) ?? Promise.resolve();
+  let release = () => {};
+  const current = new Promise<void>((resolve) => { release = resolve; });
+  roomLocks.set(key, current);
+  await previous;
+  try {
+    return await operation();
+  } finally {
+    release();
+    if (roomLocks.get(key) === current) roomLocks.delete(key);
+  }
 }
 
 function databaseError(message: string, error?: { message?: string; code?: string } | null) {
@@ -39,7 +65,29 @@ async function loadRoom(code: string) {
     .maybeSingle();
   databaseError("Oda yüklenemedi", error);
   if (!data) throw new Error("Oda bulunamadı.");
-  const state = data.server_state as RoomState;
+  const storedState = data.server_state as RoomState;
+  const state: RoomState = {
+    ...storedState,
+    villageName: storedState.villageName ?? DEFAULT_VILLAGE_NAME,
+    players: storedState.players.map((player) => ({
+      ...player,
+      avatarLocked: player.avatarLocked ?? (storedState.phase !== "LOBBY"),
+      cosmetics: {
+        ...player.cosmetics,
+        avatarConfig: player.cosmetics.avatarConfig ?? DEFAULT_AVATAR_CONFIG,
+      },
+      farm: player.farm ?? { planted: 0, protected: 0, harvested: 0 },
+    })),
+    farm: {
+      ...(storedState.farm ?? {
+        cycle: Math.ceil(Math.max(1, storedState.night) / 3),
+        planted: 0,
+        protected: 0,
+        harvested: 0,
+      }),
+      seed: storedState.farm?.seed ?? farmNightSeed(storedState.code, storedState.night || 1),
+    },
+  };
   importRoomState(state);
   return { state, version: data.version as number };
 }
@@ -60,7 +108,7 @@ async function persistRoom(state: RoomState, expectedVersion: number) {
   databaseError("Oda kaydedilemedi", error);
   if (data !== true) {
     removeRoom(state.code);
-    throw new GameConflictError("Oda başka bir cihazda güncellendi. Durum yenilendi; işlemi tekrar deneyin.");
+    throw new GameConflictError("Oda eşzamanlı olarak güncellendi.");
   }
 }
 
@@ -81,10 +129,15 @@ export function isPersistentGameEnabled() {
 
 export async function createGameRoom(input: {
   name: string;
+  villageName?: string;
   vampireCount: number;
   doctorCount: number;
   reward: Reward;
   isPro?: boolean;
+  extrasUnlockedByAd?: boolean;
+  extraRoles?: RoomState["settings"]["extraRoles"];
+  avatar?: string;
+  avatarConfig?: unknown;
 }) {
   if (!isPersistentGameEnabled()) return createMemoryRoom(input);
   for (let attempt = 0; attempt < 5; attempt += 1) {
@@ -102,58 +155,99 @@ export async function createGameRoom(input: {
   throw new Error("Benzersiz oda kodu üretilemedi.");
 }
 
-export async function joinGameRoom(code: string, name: string) {
-  if (!isPersistentGameEnabled()) return joinMemoryRoom(code, name);
-  const loaded = await loadRoom(code);
-  const result = joinMemoryRoom(code, name);
-  const state = exportRoomState(code);
-  await persistRoom(state, loaded.version);
-  await touchPlayer(code, state, result.token);
-  return result;
+export async function joinGameRoom(code: string, name: string, avatar?: string, avatarConfig?: unknown) {
+  return withRoomLock(code, async () => {
+    if (!isPersistentGameEnabled()) return joinMemoryRoom(code, name, avatar, avatarConfig);
+    for (let attempt = 0; attempt < MAX_CAS_ATTEMPTS; attempt += 1) {
+      const loaded = await loadRoom(code);
+      const result = joinMemoryRoom(code, name, avatar, avatarConfig);
+      const state = exportRoomState(code);
+      try {
+        await persistRoom(state, loaded.version);
+      } catch (error) {
+        if (!(error instanceof GameConflictError) || attempt === MAX_CAS_ATTEMPTS - 1) throw error;
+        await waitBeforeCasRetry(attempt);
+        continue;
+      }
+      await touchPlayer(code, state, result.token);
+      return result;
+    }
+    throw new GameConflictError("Oda eşzamanlı olarak güncelleniyor. Birkaç saniye sonra yeniden deneyin.");
+  });
 }
 
 export async function readGameRoom(code: string, token: string): Promise<RoomView> {
-  if (!isPersistentGameEnabled()) return readMemoryRoom(code, token);
-  const loaded = await loadRoom(code);
-  const before = JSON.stringify(loaded.state);
-  const room = readMemoryRoom(code, token);
-  const state = exportRoomState(code);
-  if (JSON.stringify(state) !== before) await persistRoom(state, loaded.version);
-  await touchPlayer(code, state, token);
-  return room;
+  return withRoomLock(code, async () => {
+    if (!isPersistentGameEnabled()) return readMemoryRoom(code, token);
+    for (let attempt = 0; attempt < MAX_CAS_ATTEMPTS; attempt += 1) {
+      const loaded = await loadRoom(code);
+      const before = JSON.stringify(loaded.state);
+      const room = readMemoryRoom(code, token);
+      const state = exportRoomState(code);
+      try {
+        if (JSON.stringify(state) !== before) await persistRoom(state, loaded.version);
+      } catch (error) {
+        if (!(error instanceof GameConflictError) || attempt === MAX_CAS_ATTEMPTS - 1) throw error;
+        await waitBeforeCasRetry(attempt);
+        continue;
+      }
+      await touchPlayer(code, state, token);
+      return room;
+    }
+    throw new GameConflictError("Oda eşzamanlı olarak güncelleniyor. Birkaç saniye sonra yeniden deneyin.");
+  });
 }
 
 export async function mutateGameRoom(code: string, token: string, action: string, value?: string | number) {
-  if (!isPersistentGameEnabled()) return mutateMemoryRoom(code, token, action, value);
-  const loaded = await loadRoom(code);
-  let room: RoomView;
-  try {
-    room = mutateMemoryRoom(code, token, action, value);
-  } catch (error) {
-    const changedState = exportRoomState(code);
-    if (JSON.stringify(changedState) !== JSON.stringify(loaded.state)) {
-      await persistRoom(changedState, loaded.version);
+  return withRoomLock(code, async () => {
+    if (!isPersistentGameEnabled()) return mutateMemoryRoom(code, token, action, value);
+    for (let attempt = 0; attempt < MAX_CAS_ATTEMPTS; attempt += 1) {
+      const loaded = await loadRoom(code);
+      let room: RoomView;
+      try {
+        room = mutateMemoryRoom(code, token, action, value);
+      } catch (error) {
+        const changedState = exportRoomState(code);
+        if (JSON.stringify(changedState) !== JSON.stringify(loaded.state)) {
+          try {
+            await persistRoom(changedState, loaded.version);
+          } catch (persistError) {
+            if (!(persistError instanceof GameConflictError) || attempt === MAX_CAS_ATTEMPTS - 1) throw persistError;
+            await waitBeforeCasRetry(attempt);
+            continue;
+          }
+        }
+        throw error;
+      }
+      const state = exportRoomState(code);
+      try {
+        await persistRoom(state, loaded.version);
+      } catch (error) {
+        if (!(error instanceof GameConflictError) || attempt === MAX_CAS_ATTEMPTS - 1) throw error;
+        await waitBeforeCasRetry(attempt);
+        continue;
+      }
+      await touchPlayer(code, state, token);
+      return room;
     }
-    throw error;
-  }
-  const state = exportRoomState(code);
-  await persistRoom(state, loaded.version);
-  await touchPlayer(code, state, token);
-  return room;
+    throw new GameConflictError("Oda eşzamanlı olarak güncelleniyor. Birkaç saniye sonra yeniden deneyin.");
+  });
 }
 
 export async function closeGameRoom(code: string, token: string) {
-  if (!isPersistentGameEnabled()) {
-    closeMemoryRoom(code, token);
-    return;
-  }
-  const { error, data } = await createSupabaseAdmin().rpc("delete_room_for_host", {
-    p_code: code.toUpperCase(),
-    p_token_hash: tokenHash(token),
+  return withRoomLock(code, async () => {
+    if (!isPersistentGameEnabled()) {
+      closeMemoryRoom(code, token);
+      return;
+    }
+    const { error, data } = await createSupabaseAdmin().rpc("delete_room_for_host", {
+      p_code: code.toUpperCase(),
+      p_token_hash: tokenHash(token),
+    });
+    databaseError("Oda kapatılamadı", error);
+    if (data !== true) throw new Error("Odayı yalnızca kurucu kapatabilir.");
+    removeRoom(code);
   });
-  databaseError("Oda kapatılamadı", error);
-  if (data !== true) throw new Error("Odayı yalnızca kurucu kapatabilir.");
-  removeRoom(code);
 }
 
 export async function cleanupStaleRooms() {

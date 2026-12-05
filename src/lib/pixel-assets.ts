@@ -2,40 +2,40 @@ import type { Cosmetics, Role } from "@/lib/game";
 
 export const PIXEL_ASSETS = {
   cards: {
-    back: "cards/role-back.png",
+    back: "/game/kartArka.png",
     roles: {
-      VILLAGER: "cards/villager.png",
-      VAMPIRE: "cards/vampire.png",
-      DOCTOR: "cards/doctor.png",
-      SEER: "cards/seer.png",
-      JESTER: "cards/jester.png",
-      HUNTER: "cards/hunter.png",
-      WITCH: "cards/witch.png",
-      MAYOR: "cards/mayor.png",
+      VILLAGER: "/game/kartKoylu.png",
+      VAMPIRE: "/game/kartVampir.png",
+      DOCTOR: "/game/kartDoktor.png",
+      SEER: "/game/kartGozcu.png",
+      JESTER: "/game/kartSoytari.png",
+      HUNTER: "/game/kartAvci.png",
+      WITCH: "/game/kartCadi.png",
+      MAYOR: "/game/kartVali.png",
     } satisfies Record<Role, string>,
   },
   avatars: {
     default: "avatars/villager-01.png",
   },
   death: {
-    overlay: "death/death-overlay.png",
+    overlay: "/game/avatarOlum.png",
     ghost: "death/ghost.png",
     grave: "death/grave.png",
   },
   scenes: {
     day: {
-      village: "scenes/day/village-background.png",
+      village: "/game/kotSabah.png",
     },
     night: {
-      village: "scenes/night/village-background.png",
-      farm: "scenes/night/farm-background.png",
+      village: "/game/koyAksam.png",
+      farm: "/game/koyTarla.png",
       farmer: "scenes/night/farmer.png",
-      crop: "scenes/night/crop.png",
+      crop: "/game/ekinFinal.png",
     },
   },
   items: {
-    garlic: "items/garlic.png",
-    garlicShield: "items/garlic-shield.png",
+    garlic: "/game/avatarSarimsakKorumasi.png",
+    garlicShield: "/game/avatarSarimsakKorumasi.png",
   },
   cosmetics: {
     outfit: "cosmetics/outfits",
@@ -54,7 +54,10 @@ export interface CosmeticRenderLayer {
 
 const SAFE_ASSET_ID = /^[a-zA-Z0-9_-]+$/;
 
+// "/game/..." ile başlayan yollar public/game altındaki gerçek PNG'lerdir ve olduğu gibi döner.
+// Diğerleri henüz çizilmemiş isteğe bağlı görsellerdir (public/assets/...); yoksa bileşen fallback'e düşer.
 export function pixelAssetUrl(asset: string): string {
+  if (asset.startsWith("/game/")) return asset;
   return `/assets/${asset.replace(/^\/+/, "")}`;
 }
 
