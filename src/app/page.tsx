@@ -1004,7 +1004,7 @@ function RoomScreen({
         <h2>Rolünü sessizce öğren</h2>
         <p className="role-reveal-lead">Telefonunu masada gizle ve kartı basılı tut. Bıraktığında kart kapanır.</p>
         <div className="role-reveal-stage">
-          {me.role && <FlipCard key={me.role} role={me.role} width={260} onReveal={() => setRoleViewed(true)} onHoldChange={setCardHeld} />}
+          {me.role && <FlipCard key={me.role} role={me.role} label={ROLE_NAMES[me.role]} width={260} onReveal={() => setRoleViewed(true)} onHoldChange={setCardHeld} />}
           <div className={`role-brief${cardHeld && me.role ? " is-open" : ""}`} aria-live="polite">
             {cardHeld && me.role
               ? <>

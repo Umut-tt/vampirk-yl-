@@ -7,8 +7,10 @@ import { sfx } from '@/lib/sfx';
  * Rol karti. holdToReveal=true: parmak basili tutulunca acilir, birakinca kapanir
  * -> masada yanindakinin rolu gormesi zorlasir (onerilen).
  */
-export function FlipCard({ role, width = 280, holdToReveal = true, onReveal, onHoldChange }: {
+export function FlipCard({ role, label, width = 280, holdToReveal = true, onReveal, onHoldChange }: {
   role: string;
+  /** Kartın altındaki boş isim şeridine yazılan rol adı (yalnızca kart açıkken görünür). */
+  label?: string;
   width?: number;
   holdToReveal?: boolean;
   onReveal?: () => void;
@@ -83,6 +85,7 @@ export function FlipCard({ role, width = 280, holdToReveal = true, onReveal, onH
         <img className="pixel" style={{ ...face, opacity: flipped ? 0 : 1 }} src={asset('kartArka')} alt="Kapali kart" draggable={false} />
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img className="pixel" style={{ ...face, transform: 'rotateY(180deg)', opacity: flipped ? 1 : 0 }} src={asset(cardFor(role))} alt="" draggable={false} />
+        {label && <span className="flip-card-label" style={{ backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden', transform: 'rotateY(180deg)', opacity: flipped ? 1 : 0, transition: 'opacity 0s linear .17s' }}>{label}</span>}
       </div>
     </div>
   );

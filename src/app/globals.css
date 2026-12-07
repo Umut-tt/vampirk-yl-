@@ -187,6 +187,9 @@ h2 { font-size: 24px; line-height: 1.1; }
 .role-card-seen { padding:5px 8px; border:1px solid #5a4a86; background:#2a2148; color:var(--mint); font-size:13px; }
 .role-ready-actions { justify-content:center; }
 .flip-card { position:relative; display:block; width:var(--flip-card-width,280px); aspect-ratio:2 / 3; }
+/* Kart görselinin altındaki isim şeridi: 192×288 karttaki y=257..280 bandına oturur. */
+.flip-card { container-type: inline-size; }
+.flip-card-label { position:absolute; left:3.7%; right:3.7%; bottom:2.4%; height:8.3%; display:flex; align-items:center; justify-content:center; font-family:var(--font-title); font-weight:700; font-size:clamp(11px, 8.5cqw, 26px); line-height:1; color:var(--gold); text-shadow:1px 1px 0 #0b0816; pointer-events:none; white-space:nowrap; }
 .witch-actions { margin:16px 0; padding:13px; border:1px solid #504854; background:#241f2b; }
 .witch-actions .field-label { color:#d5b8df; }
 .witch-actions .button:disabled { filter:grayscale(.4); }
