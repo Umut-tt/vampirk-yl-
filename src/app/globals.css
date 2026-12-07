@@ -786,3 +786,13 @@ h2 { font-size: 24px; line-height: 1.1; }
   .room-shell .rotate-hint button { min-height: 36px; padding: 4px 12px; border: 2px solid #0b0816; background: var(--gold); color: #1b1206; font-weight: 800; }
   .room-shell.night-minigame-active .rotate-hint { display: none; }
 }
+
+/* Test botları paneli (yalnızca geliştirme ve önizleme ortamında görünür) */
+.test-bots-panel { display: grid; gap: 8px; margin: 10px 0; padding: 10px 12px; border: 2px dashed #6a5a9a; background: #1a1430cc; }
+.test-bots-panel strong { display: block; color: var(--gold); font-size: 15px; }
+.test-bots-panel span { color: var(--muted); font-size: 14px; line-height: 1.4; }
+.test-bots-panel .game-actions { margin-top: 0; }
+@media (orientation: landscape) and (max-height: 500px) {
+  .room-shell .test-bots-panel { margin: 4px 0; padding: 6px 8px; gap: 4px; }
+  .room-shell .test-bots-panel span { display: none; }
+}

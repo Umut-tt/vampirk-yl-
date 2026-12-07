@@ -18,6 +18,7 @@ import { DayNightScene, type Scene } from "@/components/DayNightScene";
 import { FlipCard } from "@/components/FlipCard";
 import { PixelImg } from "@/components/PixelImg";
 import { sfx } from "@/lib/sfx";
+import { addBots, forgetBots, loadBots, stepBots, TEST_BOTS_ENABLED, type TestBot } from "@/lib/test-bots";
 
 const STORAGE_KEY = "vampir-koylu-session";
 const AVATAR_PREFERENCE_KEY = "vk:avatar-preference";
@@ -819,6 +820,7 @@ function RoomScreen({
     setErrorPhase(null);
     try {
       await httpGameService.closeRoom(room.code, session.token);
+      forgetBots(room.code);
       leave();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Oda kapatılamadı.");
@@ -867,6 +869,36 @@ function RoomScreen({
   // Yatayda sağdaki köy sakinleri şeridi oyuncu sayısına göre 1, 2 veya 3 sütun olur.
   const railCols = room.players.length <= 4 ? 1 : room.players.length <= 8 ? 2 : 3;
   const [rotateHintClosed, setRotateHintClosed] = useState(false);
+
+  // Test botları (yalnızca geliştirme/önizleme): kurucunun sayfası açıkken botları oynatır.
+  const [bots, setBots] = useState<TestBot[]>([]);
+  const [botsBusy, setBotsBusy] = useState(false);
+  const botsStepping = useRef(false);
+  useEffect(() => {
+    if (TEST_BOTS_ENABLED && room.isHost) setBots(loadBots(room.code));
+  }, [room.code, room.isHost]);
+  const botsActive = TEST_BOTS_ENABLED && room.isHost && bots.length > 0 && room.phase !== "GAME_OVER";
+  useEffect(() => {
+    if (!botsActive) return;
+    const interval = window.setInterval(() => {
+      if (botsStepping.current) return;
+      botsStepping.current = true;
+      void stepBots(room.code, bots).finally(() => { botsStepping.current = false; });
+    }, 1400);
+    return () => window.clearInterval(interval);
+  }, [botsActive, bots, room.code]);
+  async function fillWithBots(target: number) {
+    setBotsBusy(true);
+    try {
+      setBots(await addBots(room, Math.max(0, target - room.players.length)));
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Botlar eklenemedi.");
+      setErrorPhase(room.phase);
+    } finally {
+      setBotsBusy(false);
+    }
+  }
 
   const winnerName = room.winner === "VILLAGERS" ? "Köylüler kazandı"
     : room.winner === "VAMPIRES" ? "Vampirler kazandı"
@@ -954,6 +986,13 @@ function RoomScreen({
           </div>
           </div>
         </details>}
+        {TEST_BOTS_ENABLED && room.isHost && <div className="test-bots-panel">
+          <div><strong>Test botları</strong><span>{bots.length ? `${bots.length} bot masada. Sen kurucu olarak oyunu yönetirsin, botlar kendi hamlelerini yapar.` : "Tek cihazla denemek için odayı botlarla doldur."}</span></div>
+          <div className="game-actions">
+            <button className="button button-secondary button-small" type="button" disabled={botsBusy} onClick={() => void fillWithBots(Math.max(needed, 4))}>Botlarla {Math.max(needed, 4)} kişiye tamamla</button>
+            <button className="button button-secondary button-small" type="button" disabled={botsBusy} onClick={() => void fillWithBots(room.players.length + 1)}>+1 bot</button>
+          </div>
+        </div>}
         {room.isHost
           ? <><button className="button button-small lobby-start-button" disabled={room.players.length < needed || !allCharactersLocked} onClick={() => void act("start")}>Gizli rolleri dağıt · başlat</button>{!allCharactersLocked && <p className="note">Oyunu başlatmak için tüm oyuncuların farklı bir karakteri kilitlemesi gerekir.</p>}</>
           : <div className="action-hint">Kurucu oyun ayarlarını tamamlayınca herkes kendi rolünü gizlice açacak.</div>}
