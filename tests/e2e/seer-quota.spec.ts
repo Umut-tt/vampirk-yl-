@@ -72,7 +72,7 @@ async function openPlayerPage(browser: Browser, code: string, player: PlayerSess
   }, { code, token: player.token });
   const page = await context.newPage();
   await page.goto("/");
-  await expect(page.locator(".status-value")).toHaveText("GECE NÖBETİ");
+  await expect(page.locator(".status-value")).toHaveText("Gece nöbeti");
   await expect(page.locator(".seer-rail-status")).toBeVisible();
   return { context, page };
 }
@@ -145,7 +145,7 @@ test("a four-player seer looks once, is locked for the night, and is blocked on 
     });
     expect(denied.ok()).toBeFalsy();
     expect((await denied.json() as { error: string }).error).toContain("Gözcü bakma hakkın kalmadı");
-    await page.getByRole("button", { name: "BU GECE BAKMA" }).click();
+    await page.getByRole("button", { name: "Bu gece bakma" }).click();
   } finally {
     await context.close();
   }

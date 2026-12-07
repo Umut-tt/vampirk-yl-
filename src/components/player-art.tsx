@@ -29,6 +29,18 @@ const ROLE_TASKS: Record<Role, string> = {
   MAYOR: "Köyün geleceği için oyun iki oy ağırlığında.",
 };
 
+/** Rol kartı açıkken gösterilen üç satır: kimsin, gece ne yaparsın, nasıl kazanırsın. */
+export const ROLE_BRIEFS: Record<Role, { team: string; night: string; win: string }> = {
+  VILLAGER: { team: "Köy takımındasın.", night: "Gece özel bir görevin yok; tarla oyununu oyna.", win: "Bütün vampirler elenince köy kazanır." },
+  VAMPIRE: { team: "Vampir takımındasın.", night: "Diğer vampirlerle aynı kişiyi hedef seç.", win: "Vampirler köylülerle eşit sayıya ulaşınca kazanırsın." },
+  DOCTOR: { team: "Köy takımındasın.", night: "Bir kişiyi koru; aynı kişiyi üst üste iki gece seçemezsin.", win: "Bütün vampirler elenince köy kazanır." },
+  SEER: { team: "Köy takımındasın.", night: "Bir kişinin vampir olup olmadığına bak; hakkın sınırlı.", win: "Bütün vampirler elenince köy kazanır." },
+  JESTER: { team: "Tek başınasın.", night: "Gece özel bir görevin yok.", win: "Gündüz oylamasında asılırsan tek başına kazanırsın." },
+  HUNTER: { team: "Köy takımındasın.", night: "Gece özel bir görevin yok.", win: "Elenirsen bir kişiyi yanında götürürsün. Vampirler bitince köy kazanır." },
+  WITCH: { team: "Köy takımındasın.", night: "Oyunda bir kez koruma iksiri, bir kez zehir kullanabilirsin.", win: "Bütün vampirler elenince köy kazanır." },
+  MAYOR: { team: "Köy takımındasın.", night: "Gece özel bir görevin yok.", win: "Gündüz oyun iki sayılır. Vampirler bitince köy kazanır." },
+};
+
 type HatStyle = "wide" | "hood" | "helmet" | "cap" | "wrap" | "round" | "mine" | "baker" | "fisher" | "beret" | "lamp" | "square";
 type HandProp = "grain" | "axe" | "pack" | "lantern" | "staff" | "hammer" | "crook" | "sack" | "pick" | "bread" | "bow" | "fish" | "herbs" | "thread" | "oil" | "book";
 
@@ -214,7 +226,7 @@ export function AvatarPicker({ player, players, disabled, onChange, onRandom }: 
         const selected = player.cosmetics.avatar === avatar;
         const ownLock = player.avatarLocked && selected;
         const isDisabled = Boolean(owner) || Boolean(disabled) || player.avatarLocked;
-        const status = owner ? `${owner.name} kilitledi` : ownLock ? "SEN KİLİTLEDİN" : selected ? "SEÇİLİ · BOŞTA" : "BOŞTA";
+        const status = owner ? `${owner.name} kilitledi` : ownLock ? "Sen kilitledin" : selected ? "Seçili · boşta" : "Boşta";
         return (
           <button
             key={avatar}
@@ -233,7 +245,7 @@ export function AvatarPicker({ player, players, disabled, onChange, onRandom }: 
         );
       })}
     </div>
-    <button className="button button-secondary button-small avatar-random" type="button" disabled={disabled || player.avatarLocked} onClick={onRandom}>RASTGELE BOŞ KARAKTER</button>
+    <button className="button button-secondary button-small avatar-random" type="button" disabled={disabled || player.avatarLocked} onClick={onRandom}>Rastgele boş karakter</button>
     </>
   );
 }
@@ -368,20 +380,20 @@ export function RoleRevealCard({ role, onSeen }: { role: Role; onSeen: () => voi
           <span className="role-card-face role-card-back" aria-hidden={revealed}>
             <PixelArtImage src={pixelAssetUrl(PIXEL_ASSETS.cards.back)} alt="" className="role-card-image" fill sizes="(max-width: 760px) 250px, 310px" />
             <span className="role-card-pixel-mark">✦</span>
-            <span className="role-card-small">GİZLİ ROL</span>
+            <span className="role-card-small">Gizli rol</span>
             <strong>Basılı tut</strong>
             <span className="role-card-small">Yalnızca sen gör</span>
           </span>
           <span className="role-card-face role-card-front" aria-hidden={!revealed}>
             <PixelArtImage src={roleCardAsset(role)} alt="" className="role-card-image" fill sizes="(max-width: 760px) 250px, 310px" />
-            <span className="role-card-small">SENİN GİZLİ ROLÜN</span>
+            <span className="role-card-small">Senin gizli rolün</span>
             <strong>{ROLE_NAMES[role]}</strong>
             <span>{ROLE_TASKS[role]}</span>
           </span>
         </span>
       </button>
       <p className="note role-card-hint">{seen ? "Kartı tekrar basılı tutarak yeniden görebilirsin." : "Telefonunu masada gizle ve kartı basılı tut."}</p>
-      {seen && <span className="role-card-seen">ROLÜNÜ GÖRDÜN</span>}
+      {seen && <span className="role-card-seen">Rolünü gördün</span>}
     </div>
   );
 }
@@ -392,7 +404,7 @@ export function VillageScene({ time }: { time: "day" | "night" }) {
     <div className={`village-scene village-scene-${time} pixel-art-surface`} aria-hidden="true">
       <span className="village-scene-placeholder" />
       <PixelArtImage src={pixelAssetUrl(asset)} alt="" className="village-scene-image" fill sizes="(max-width: 760px) 100vw, 700px" />
-      <span className="village-scene-label">{time === "day" ? "GÜN DOĞARKEN" : "KÖY UYURKEN"}</span>
+      <span className="village-scene-label">{time === "day" ? "Gün doğarken" : "Köy uyurken"}</span>
     </div>
   );
 }

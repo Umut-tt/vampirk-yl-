@@ -35,12 +35,12 @@ test("lobby customization is editable until the avatar is locked", async ({ brow
     await page.getByRole("button", { name: "Ten sonraki" }).click();
     await expect(page.locator(".avatar-config-control").filter({ hasText: "Ten" })).toContainText("Esmer");
 
-    await page.getByRole("button", { name: "SEÇİMİMİ KİLİTLE" }).click();
-    await expect(page.getByRole("button", { name: "KİLİDİ AÇ · DEĞİŞTİR" })).toBeVisible();
+    await page.getByRole("button", { name: "Seçimimi kilitle" }).click();
+    await expect(page.getByRole("button", { name: "Kilidi aç · değiştir" })).toBeVisible();
     await expect(page.locator(".avatar-config-editor")).toHaveCount(0);
     await expect(page.locator(".avatar-picker")).toHaveCount(0);
 
-    await page.getByRole("button", { name: "KİLİDİ AÇ · DEĞİŞTİR" }).click();
+    await page.getByRole("button", { name: "Kilidi aç · değiştir" }).click();
     await expect(page.getByRole("button", { name: "Ten sonraki" })).toBeVisible();
     await expect(page.locator(".avatar-picker")).toBeVisible();
   } finally {
@@ -107,7 +107,7 @@ test("a dead player gets spectator guidance and follows the host into voting", a
 
     await expect(page.getByRole("heading", { name: "Öldün. Kurucu oylamayı başlatacak." })).toBeVisible();
     await expect(page.locator(".phase-card .result-box")).toHaveCount(0);
-    await expect(page.locator(".players-panel .player-card.dead")).toContainText("ÖLDÜ");
+    await expect(page.locator(".players-panel .player-card.dead")).toContainText("Öldü");
     await expect(page.locator(".players-panel .player-card.selectable")).toHaveCount(0);
     await page.screenshot({ path: "test-results/dead-spectator.png" });
 

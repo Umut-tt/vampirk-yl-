@@ -7,11 +7,13 @@ import { sfx } from '@/lib/sfx';
  * Rol karti. holdToReveal=true: parmak basili tutulunca acilir, birakinca kapanir
  * -> masada yanindakinin rolu gormesi zorlasir (onerilen).
  */
-export function FlipCard({ role, width = 280, holdToReveal = true, onReveal }: {
+export function FlipCard({ role, width = 280, holdToReveal = true, onReveal, onHoldChange }: {
   role: string;
   width?: number;
   holdToReveal?: boolean;
   onReveal?: () => void;
+  /** Kart açık/kapalı değişince haber verir; rol açıklaması yalnızca kart açıkken gösterilsin diye. */
+  onHoldChange?: (open: boolean) => void;
 }) {
   const [flipped, setFlipped] = useState(false);
   const flippedRef = useRef(false);
@@ -21,6 +23,7 @@ export function FlipCard({ role, width = 280, holdToReveal = true, onReveal }: {
     flippedRef.current = v;
     if (revealTimer.current) clearTimeout(revealTimer.current);
     setFlipped(v); sfx.play('flip');
+    onHoldChange?.(v);
     if (v) {
       onReveal?.();
       revealTimer.current = setTimeout(() => sfx.play('reveal'), 350);

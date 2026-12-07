@@ -172,7 +172,7 @@ test("private role badges stay owner-only; payload hides actions and garlic", as
         expect(view.players.find((player) => player.id === players[0].id)?.garlic).toBe(0);
       }
     }
-    await Promise.all(pages.map((page) => expect(page.locator(".status-value")).toHaveText("GÜN DOĞDU")));
+    await Promise.all(pages.map((page) => expect(page.locator(".status-value")).toHaveText("Gün doğdu")));
     const ownerCard = hostPage.locator(".players-panel .player-card").filter({ hasText: players[0].name });
     await expect(ownerCard.locator(".avatar-garlic-overlay img[src*=\"avatarSarimsakKorumasi\"]")).toBeVisible();
     for (const page of pages.slice(1)) {

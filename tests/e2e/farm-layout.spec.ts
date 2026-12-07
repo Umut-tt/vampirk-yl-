@@ -66,9 +66,9 @@ test("field minigame keeps the player rail interactive and fits landscape and po
     }, { code: created.room.code, token: seerPlayer.token });
     const page = await context.newPage();
     await page.goto("/");
-    await expect(page.locator(".status-value")).toHaveText("GİZLİ ROL KARTI");
+    await expect(page.locator(".status-value")).toHaveText("Gizli rol kartı");
     for (const player of players) await post("role-ready", player.token);
-    await expect(page.locator(".status-value")).toHaveText("GECE NÖBETİ");
+    await expect(page.locator(".status-value")).toHaveText("Gece nöbeti");
     await expect(page.locator(".room-scene .scene-image-field.scene-active")).toBeVisible({ timeout: 15_000 });
     await expect(page.locator(".field-game-overlay")).toHaveCount(0);
     const overlay = page.locator(".field-game-overlay");
@@ -76,10 +76,13 @@ test("field minigame keeps the player rail interactive and fits landscape and po
     const rail = page.locator(".night-minigame-active .players-panel");
     await expect(rail).toBeVisible();
     await expect(rail.locator(".seer-rail-status")).toContainText("Bakma hakkın: 1/1");
+    await page.getByRole("button", { name: "Menü" }).click();
     const inviteButton = page.locator(".topbar-invite");
     await expect(inviteButton).toBeVisible();
     await inviteButton.click();
-    await expect(inviteButton).toHaveText("BAĞLANTI KOPYALANDI");
+    await expect(inviteButton).toHaveText("Bağlantı kopyalandı");
+    await page.getByRole("button", { name: "Kapat", exact: true }).click();
+    await expect(inviteButton).toBeHidden();
 
     const targets = players.filter((player) => player.id !== seerPlayer.id);
     const lookedTarget = targets[0];
@@ -114,7 +117,7 @@ test("field minigame keeps the player rail interactive and fits landscape and po
     ]) {
       await page.setViewportSize(viewport);
       await expect(rail).toBeVisible();
-      await expect(inviteButton).toBeVisible();
+      await expect(page.locator(".menu-toggle")).toBeVisible();
       const bounds = await overlay.boundingBox();
       const heading = await page.locator(".field-game-heading").boundingBox();
       const footer = await page.locator(".field-game-footer").boundingBox();
@@ -139,7 +142,7 @@ test("field minigame keeps the player rail interactive and fits landscape and po
     const defense = page.locator(".field-game-overlay.mode-defend");
     await expect(defense).toBeVisible({ timeout: 20_000 });
     await expect(defense.locator(".field-game-hud .score-chip")).toHaveCount(3);
-    await expect(defense.locator(".field-game-hud .score-chip").nth(2)).toHaveText("VURULAN 0/3");
+    await expect(defense.locator(".field-game-hud .score-chip").nth(2)).toHaveText("Vurulan 0/3");
     for (const viewport of [
       { width: 844, height: 390 },
       { width: 740, height: 360 },
