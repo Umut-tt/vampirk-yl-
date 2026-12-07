@@ -83,10 +83,29 @@ function PlayerCard({
   voteSelected?: boolean;
   onClick?: () => void;
 }) {
+  // Telefonda kısa veya hafif kayan bir dokunuş da seçim sayılır: seçim parmak kalkınca yapılır,
+  // tarayıcının "click" olayını üretip üretmemesine bağlı kalmaz. Liste kaydırılırken seçim yapılmaz.
+  const press = useRef<{ id: number; x: number; y: number } | null>(null);
+  const handledAt = useRef(0);
   return (
     <div
       className={`player-card${player.alive ? "" : " dead"}${onClick ? " selectable" : ""}${selected ? " selected" : ""}${voteTarget ? " vote-target" : ""}${voteSelected ? " vote-selected" : ""}${publicDeath ? " fx-shake" : ""}`}
-      onClick={onClick}
+      onPointerDown={onClick ? (event) => {
+        press.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
+      } : undefined}
+      onPointerUp={onClick ? (event) => {
+        const start = press.current;
+        press.current = null;
+        if (!start || start.id !== event.pointerId) return;
+        if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 16) return;
+        handledAt.current = Date.now();
+        onClick();
+      } : undefined}
+      onPointerCancel={() => { press.current = null; }}
+      onClick={onClick ? () => {
+        if (Date.now() - handledAt.current < 700) return;
+        onClick();
+      } : undefined}
       role={onClick ? "button" : undefined}
       tabIndex={onClick ? 0 : undefined}
       aria-pressed={onClick ? Boolean(selected) : undefined}
@@ -218,6 +237,7 @@ function NarratorControl({ room }: { room: RoomView }) {
 }
 
 const FARM_PLOTS = FARM_PLOT_POINTS.map((_, index) => index);
+const CHOICE_ACTIONS = new Set(["night-action", "witch-heal", "witch-poison", "vote", "hunter-shot"]);
 
 function FieldGame({
   players,
@@ -656,7 +676,11 @@ function RoomScreen({
     return me.role === "SEER" && !room.seerLookedTonight && (room.seerLooksRemaining ?? 0) > 0 && player.alive && player.id !== me.id;
   };
 
+  // Dokunulan kart, sunucu cevabını beklemeden hemen seçili görünür.
+  const [pendingChoice, setPendingChoice] = useState<string | null>(null);
   function choosePlayer(playerId: string) {
+    setPendingChoice(playerId);
+    window.setTimeout(() => setPendingChoice((current) => current === playerId ? null : current), 4000);
     if (room.phase === "HUNTER_CHOICE") {
       void act("hunter-shot", playerId);
     } else if (room.phase === "VOTING") {
@@ -670,12 +694,26 @@ function RoomScreen({
     }
   }
 
+  // Bir oyuncu dokunduğunda giden işlem ile arka plandaki yenileme yarışabiliyor: işlemden önce
+  // başlamış bir yenileme işlemden sonra dönerse eski durumu yazıp seçimi siliyordu. Bu sayaçla
+  // işlem sırasında veya sonrasında dönen eski yenilemeler yok sayılır.
+  const mutationGen = useRef(0);
+  const latestAct = useRef(0);
+  const refreshInFlight = useRef(false);
   const refresh = useCallback(async () => {
+    if (refreshInFlight.current) return;
+    refreshInFlight.current = true;
+    const startedGen = mutationGen.current;
     try {
-      setRoom(await httpGameService.readRoom(room.code, session.token));
+      const next = await httpGameService.readRoom(room.code, session.token);
+      if (mutationGen.current === startedGen) setRoom(next);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Oda bağlantısı kesildi.");
-      setErrorPhase(room.phase);
+      if (mutationGen.current === startedGen) {
+        setError(cause instanceof Error ? cause.message : "Oda bağlantısı kesildi.");
+        setErrorPhase(room.phase);
+      }
+    } finally {
+      refreshInFlight.current = false;
     }
   }, [room.code, room.phase, session.token, setRoom]);
 
@@ -708,12 +746,20 @@ function RoomScreen({
     setErrorPhase(null);
     setRetryAction(null);
     if (isPlayAgain) setPlayAgainBusy(true);
+    mutationGen.current += 1;
+    const actId = ++latestAct.current;
     try {
-      setRoom(await httpGameService.act(room.code, session.token, action, value));
+      const next = await httpGameService.act(room.code, session.token, action, value);
+      mutationGen.current += 1;
+      // Sonradan başlamış bir işlem varsa (ör. hasat puanı ile seçim üst üste), eski cevap yeni seçimi ezmesin.
+      if (actId === latestAct.current) setRoom(next);
+      if (CHOICE_ACTIONS.has(action)) setPendingChoice(null);
       if (action === "night-action" || action === "witch-heal" || action === "witch-poison") sfx.secret();
       if (action === "vote") sfx.play("vote");
       return true;
     } catch (cause) {
+      mutationGen.current += 1;
+      if (CHOICE_ACTIONS.has(action)) setPendingChoice(null);
       const conflict = cause instanceof GameServiceError && cause.status === 409;
       setError(conflict ? "Oda yoğun. İşlemin kaydedilemedi." : cause instanceof Error ? cause.message : "İşlem tamamlanamadı.");
       setErrorPhase(room.phase);
@@ -723,6 +769,28 @@ function RoomScreen({
       if (isPlayAgain) setPlayAgainBusy(false);
     }
   }
+
+  // Hasat puanı her dokunuşta değil, en fazla yarım saniyede bir gönderilir; böylece aynı anda yapılan
+  // gece seçimiyle sunucuda çakışma olmaz ve eski bir cevap seçimi silmez.
+  const latestScore = useRef(0);
+  const scoreTimer = useRef<number | null>(null);
+  const actRef = useRef<typeof act | null>(null);
+  function sendScore(next: number) {
+    latestScore.current = Math.max(latestScore.current, next);
+    if (scoreTimer.current !== null) return;
+    scoreTimer.current = window.setTimeout(() => {
+      scoreTimer.current = null;
+      void actRef.current?.("score", latestScore.current);
+    }, 450);
+  }
+  useEffect(() => {
+    latestScore.current = 0;
+  }, [room.night]);
+  useEffect(() => () => {
+    if (scoreTimer.current !== null) window.clearTimeout(scoreTimer.current);
+  }, []);
+
+  actRef.current = act;
 
   async function updateAvatar(action: string, avatar?: string) {
     setAvatarBusy(true);
@@ -795,6 +863,10 @@ function RoomScreen({
   useEffect(() => {
     setFieldSceneReadyAt(null);
   }, [room.night, scene]);
+
+  // Yatayda sağdaki köy sakinleri şeridi oyuncu sayısına göre 1, 2 veya 3 sütun olur.
+  const railCols = room.players.length <= 4 ? 1 : room.players.length <= 8 ? 2 : 3;
+  const [rotateHintClosed, setRotateHintClosed] = useState(false);
 
   const winnerName = room.winner === "VILLAGERS" ? "Köylüler kazandı"
     : room.winner === "VAMPIRES" ? "Vampirler kazandı"
@@ -1015,7 +1087,11 @@ function RoomScreen({
   }
 
   return (
-    <main className={`app-shell room-shell phase-${room.phase.toLowerCase().replace("_", "-")}${miniGameSceneActive ? " night-minigame-active" : ""}`}>
+    <main
+      className={`app-shell room-shell phase-${room.phase.toLowerCase().replace("_", "-")}${miniGameSceneActive ? " night-minigame-active" : ""}`}
+      data-rail-cols={railCols}
+      style={{ "--rail-cols": railCols, "--rail-rows": Math.ceil(room.players.length / railCols) } as React.CSSProperties}
+    >
       <DayNightScene
         scene={scene}
         sound={false}
@@ -1038,7 +1114,7 @@ function RoomScreen({
           score={me.score ?? 0}
           seed={room.farm.seed}
           hostSound={room.isHost}
-          onScore={(next) => { void act("score", next); }}
+          onScore={sendScore}
         />}
       </DayNightScene>
       <header className="topbar">
@@ -1072,6 +1148,10 @@ function RoomScreen({
             : <button className="button button-secondary button-small" type="button" onClick={() => setConfirmClose(true)}>Odayı kapat…</button>)}
         </div>
       </header>
+      {room.phase !== "LOBBY" && !rotateHintClosed && <div className="rotate-hint" role="status">
+        <span>Oyun yatayda daha rahat: telefonu yan çevir.</span>
+        <button type="button" aria-label="İpucunu kapat" onClick={() => setRotateHintClosed(true)}>Tamam</button>
+      </div>}
       <div className="main-wrap">
         <div className={`room-layout${room.phase === "LOBBY" ? " room-layout-lobby" : ""}`}>
           <div className="room-content panel">
@@ -1098,10 +1178,13 @@ function RoomScreen({
               {room.players.map((player) => {
                 const count = room.vampireTargetCounts[player.id] ?? 0;
                 const isVampireTeammate = me.role === "VAMPIRE" && player.role === "VAMPIRE" && player.id !== me.id;
-                const selected = room.phase === "NIGHT" && me.role === "WITCH"
+                const confirmedSelected = room.phase === "NIGHT" && me.role === "WITCH"
                   ? player.id === (witchMode === "heal" ? room.witchHealTarget : room.witchPoisonTarget)
                   : room.phase === "NIGHT" ? player.id === currentTarget
                     : room.phase === "VOTING" && player.id === room.myVoteTarget;
+                const selected = pendingChoice !== null && (room.phase === "NIGHT" || room.phase === "VOTING" || room.phase === "HUNTER_CHOICE")
+                  ? player.id === pendingChoice
+                  : confirmedSelected;
                 const actionable = canTarget(player) &&
                   (room.phase === "NIGHT" || (room.phase === "VOTING" && !room.voteResult && me.alive) || room.phase === "HUNTER_CHOICE");
                 const detail = room.phase === "LOBBY"

@@ -128,7 +128,12 @@ test("field minigame keeps the player rail interactive and fits landscape and po
       expect(bounds!.y).toBeGreaterThanOrEqual(0);
       expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(viewport.width);
       expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(viewport.height);
-      expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(viewport.width - (viewport.width > viewport.height ? Math.min(244, viewport.width * .2) : 0) + 2);
+      // Yatayda tarla, sağdaki köy sakinleri şeridinin altına girmemeli (şerit genişliği oyuncu sayısına göre değişir).
+      if (viewport.width > viewport.height) {
+        const railBox = await rail.boundingBox();
+        expect(railBox).not.toBeNull();
+        expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(railBox!.x + 2);
+      }
       expect(heading!.x + heading!.width).toBeLessThanOrEqual(viewport.width);
       expect(footer!.y + footer!.height).toBeLessThanOrEqual(viewport.height);
       await page.screenshot({ path: `test-results/farm-${viewport.width}x${viewport.height}.png` });

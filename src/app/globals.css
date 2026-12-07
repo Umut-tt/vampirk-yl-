@@ -757,3 +757,32 @@ h2 { font-size: 24px; line-height: 1.1; }
   .room-shell .field-game-footer > span:first-child { max-width: none; }
   .room-shell .field-game-overlay .village-npcs { display: none; }
 }
+
+/* Köy sakini kartları: küçük dokunuş da seçsin, uzun basmada sistem menüsü çıkmasın. */
+.player-card.selectable { touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.player-card.selectable * { pointer-events: none; }
+.player-card.selected { border-color: var(--gold); background: #3a2c3a; box-shadow: inset 0 0 0 2px var(--gold); }
+.rotate-hint { display: none; }
+
+/* Yatay: köy sakinleri sağda, oyuncu sayısına göre sütun (1-4: 1, 5-8: 2, 9+: 3). Kartlar şeridi doldurur. */
+@media (orientation: landscape) and (min-width: 700px) {
+  .room-shell[data-rail-cols="1"] { --player-rail-width: clamp(160px, 19vw, 230px); }
+  .room-shell[data-rail-cols="2"] { --player-rail-width: clamp(220px, 25vw, 300px); }
+  .room-shell[data-rail-cols="3"] { --player-rail-width: clamp(270px, 31vw, 380px); }
+  .room-shell .players-list,
+  .room-shell.night-minigame-active .players-list {
+    grid-template-columns: repeat(var(--rail-cols), minmax(0, 1fr));
+    grid-template-rows: repeat(var(--rail-rows), minmax(54px, 1fr));
+    grid-auto-rows: minmax(54px, 1fr);
+    align-content: stretch;
+  }
+  .room-shell .player-card { min-height: 54px; }
+  .room-shell[data-rail-cols="1"] .player-card { flex-direction: row; justify-content: flex-start; gap: 10px; padding: 6px 10px; text-align: left; }
+  .room-shell[data-rail-cols="1"] .player-card .avatar { width: 40px; height: 40px; flex-basis: 40px; }
+  .room-shell[data-rail-cols="1"] .player-name { font-size: 15px; }
+}
+@media (orientation: portrait) and (max-width: 760px) {
+  .room-shell .rotate-hint { position: relative; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 8px 12px 0; padding: 8px 10px; border: 2px solid var(--gold); background: #1a1430f2; color: var(--ink); font-size: 14px; }
+  .room-shell .rotate-hint button { min-height: 36px; padding: 4px 12px; border: 2px solid #0b0816; background: var(--gold); color: #1b1206; font-weight: 800; }
+  .room-shell.night-minigame-active .rotate-hint { display: none; }
+}
