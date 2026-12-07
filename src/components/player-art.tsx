@@ -82,6 +82,16 @@ function CharacterSprite({ avatar, config = DEFAULT_AVATAR_CONFIG, fullBody = fa
   className?: string;
 }) {
   const avatarId = PLAYER_AVATARS.find((item) => item === avatar) ?? PLAYER_AVATARS[0];
+  // Cizilmis PNG (public/game/karakter/<id>.png) varsa onu goster; yuklenemezse asagidaki SVG'ye dus.
+  const [pngFailed, setPngFailed] = useState<string | null>(null);
+  if (pngFailed !== avatarId) {
+    return (
+      <span className={`character-sprite character-sprite-png${fullBody ? " character-sprite-full" : " character-sprite-head"} ${className}`.trim()} aria-hidden="true">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={`/game/karakter/${avatarId}.png`} alt="" draggable={false} onError={() => setPngFailed(avatarId)} />
+      </span>
+    );
+  }
   const design = CHARACTER_DESIGNS[avatarId];
   const skinColors = ["#f1d0ad", "#e8bb91", "#c98f69", "#875c4b"];
   const hairColors = ["#231f2a", "#57352d", "#a14c54", "#d9b66f", "#754879"];
