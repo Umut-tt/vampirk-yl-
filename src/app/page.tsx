@@ -1015,7 +1015,7 @@ function RoomScreen({
   }
 
   return (
-    <main className={`app-shell room-shell${miniGameSceneActive ? " night-minigame-active" : ""}`}>
+    <main className={`app-shell room-shell phase-${room.phase.toLowerCase().replace("_", "-")}${miniGameSceneActive ? " night-minigame-active" : ""}`}>
       <DayNightScene
         scene={scene}
         sound={false}

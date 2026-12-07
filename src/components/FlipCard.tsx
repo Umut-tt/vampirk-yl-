@@ -37,8 +37,20 @@ export function FlipCard({ role, width = 280, holdToReveal = true, onReveal, onH
     perspective: 900,
     touchAction: "none",
     cursor: "pointer",
+    // iPhone'da uzun basınca çıkan "Kaydet / Paylaş" menüsünü ve metin seçimini kapatır;
+    // aksi halde menü açılınca dokunma iptal olur ve kart kapanır.
+    WebkitTouchCallout: "none",
+    WebkitUserSelect: "none",
+    userSelect: "none",
+    WebkitTapHighlightColor: "transparent",
   };
-  const face: React.CSSProperties = { position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain', backfaceVisibility: 'hidden' };
+  // Safari 3B dönüşte arka yüzü her zaman gizlemiyor; bu yüzden yüzler dönüşün ortasında opaklıkla da değişir.
+  const face: React.CSSProperties = {
+    position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain',
+    backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden', pointerEvents: 'none',
+    WebkitTouchCallout: 'none', WebkitUserSelect: 'none', userSelect: 'none',
+    transition: 'opacity 0s linear .17s',
+  };
   return (
     <div
       role="button"
@@ -66,11 +78,11 @@ export function FlipCard({ role, width = 280, holdToReveal = true, onReveal, onH
       onContextMenu={(event) => event.preventDefault()}
       style={cardStyle}
     >
-      <div style={{ position: 'relative', width: '100%', height: '100%', transformStyle: 'preserve-3d', transition: 'transform .7s cubic-bezier(.3,1.2,.4,1)', transform: flipped ? 'rotateY(180deg)' : 'none' }}>
+      <div style={{ position: 'relative', width: '100%', height: '100%', transformStyle: 'preserve-3d', WebkitTransformStyle: 'preserve-3d', transition: 'transform .45s cubic-bezier(.3,1.2,.4,1)', transform: flipped ? 'rotateY(180deg)' : 'none' }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img className="pixel" style={face} src={asset('kartArka')} alt="Kapali kart" draggable={false} />
+        <img className="pixel" style={{ ...face, opacity: flipped ? 0 : 1 }} src={asset('kartArka')} alt="Kapali kart" draggable={false} />
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img className="pixel" style={{ ...face, transform: 'rotateY(180deg)' }} src={asset(cardFor(role))} alt="" draggable={false} />
+        <img className="pixel" style={{ ...face, transform: 'rotateY(180deg)', opacity: flipped ? 1 : 0 }} src={asset(cardFor(role))} alt="" draggable={false} />
       </div>
     </div>
   );

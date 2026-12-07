@@ -703,7 +703,8 @@ h2 { font-size: 24px; line-height: 1.1; }
   .room-shell:not(.night-minigame-active) .room-scene { height: 38dvh !important; }
   .room-shell:not(.night-minigame-active) .room-scene::after { background: linear-gradient(180deg, #0b071066 0%, transparent 40%, #141026 100%); }
   .room-shell .topbar { min-height: 60px; flex-wrap: nowrap; background: #0c0910cc; }
-  .room-shell .brand strong { display: none; }
+  .room-shell .brand { font-size: 16px; gap: 8px; }
+  .room-shell .brand-mark { width: 28px; height: 28px; }
   .room-shell .main-wrap { padding-top: max(12px, calc(38dvh - 64px)); padding-bottom: 24px; }
   .room-shell.night-minigame-active .main-wrap { padding-top: 12px; }
   .room-shell .room-layout { grid-template-columns: minmax(0, 1fr); }
@@ -716,4 +717,43 @@ h2 { font-size: 24px; line-height: 1.1; }
   .room-shell .role-ready-actions .button { flex: 1 1 0; }
   .room-shell .players-list { grid-template-columns: repeat(3, minmax(0, 1fr)); max-height: none; }
   .room-shell .village-npcs { bottom: 4%; height: 52%; }
+}
+
+/* Telefonda görülen sorunlar için düzeltmeler (iPhone, 390 genişlik) */
+.flip-card, .flip-card img { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.flip-card img { pointer-events: none; }
+@media (orientation: portrait) and (max-width: 760px) {
+  /* Lobi dışındaki fazlarda sahne şeridi daha ince; görev ve kart ekrana sığsın. */
+  .room-shell:not(.phase-lobby):not(.night-minigame-active) .room-scene { height: 24dvh !important; }
+  .room-shell:not(.phase-lobby) .main-wrap { padding-top: max(12px, calc(24dvh - 64px)); }
+  .room-shell:not(.phase-lobby) .village-npcs { height: 70%; }
+  .room-shell.phase-role-reveal .phase-card > .panel-heading,
+  .room-shell.phase-role-reveal .role-reveal-lead { display: none; }
+  /* Kart ve açıklaması yan yana: basılı tutarken ikisi de ekranda, alttaki düğmeler hiçbirini örtmez. */
+  .room-shell .role-reveal-stage { grid-template-columns: auto minmax(0, 1fr); align-items: stretch; gap: 10px; margin: 8px 0 10px; }
+  .room-shell .role-reveal-stage .flip-card { width: min(170px, 42vw, calc(36dvh * .66)); align-self: center; }
+  .room-shell .role-brief { min-height: 0; padding: 10px 12px; }
+  .room-shell .role-brief-name { font-size: 22px; margin-bottom: 4px; }
+  .room-shell .role-brief dl { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .room-shell .role-brief dt { padding-top: 6px; }
+  .room-shell .role-brief dd { font-size: 14px; }
+  .room-shell .role-brief-hint { font-size: 14px; }
+
+  /* Gece tarla oyunu: tarla kendi görseliyle çizilir, noktalar görselle hizalı kalır;
+     başlık ve açıklama tarlanın üstüne değil, üstüne ve altına yerleşir. */
+  .night-minigame-active .room-scene::after { background: #0b0710d9; }
+  .room-shell .field-game-overlay {
+    top: 42%;
+    width: calc(100vw - 16px);
+    max-width: none;
+    overflow: visible;
+    background: url(/game/koyTarla.png) 50% 46% / 107.5% auto no-repeat;
+    image-rendering: pixelated;
+    box-shadow: 0 0 0 2px #0b0816, 0 0 0 4px var(--line), 0 12px 30px #05030a99;
+  }
+  .room-shell .field-game-heading { top: auto; bottom: calc(100% + 12px); left: 0; right: 0; }
+  .room-shell .field-game-heading > div:first-child { max-width: 62%; }
+  .room-shell .field-game-footer { top: calc(100% + 12px); bottom: auto; left: 0; right: 0; }
+  .room-shell .field-game-footer > span:first-child { max-width: none; }
+  .room-shell .field-game-overlay .village-npcs { display: none; }
 }
