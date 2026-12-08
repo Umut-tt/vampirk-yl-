@@ -61,6 +61,11 @@ const EXTRA_ROLES: { id: ExtraRole; name: string; summary: string }[] = [
   { id: "MAYOR", name: "Muhtar", summary: "Gündüz oylamasındaki oyu iki sayılır." },
 ];
 
+// Bahçe: tohum ekilene kadar çıplak toprak; ekilince filiz, korununca yeşillik.
+/** Çatıdaki karga yerleri: tepe, sol saçak, sağ saçak. */
+const CROW_SPOTS = [["50%", "-6%"], ["18%", "12%"], ["82%", "12%"]] as const;
+const GARDEN_ART = { bare: "bahceToprak", sprout: "bahceFiliz", grown: "bahce" } as const;
+
 // Ev kutusu: genişlik hem alan genişliğine hem yüksekliğine sığar (cqw/cqh, köy alanı bir container).
 function villageHouseStyle(slot: VillageSlot): React.CSSProperties {
   return {
@@ -106,7 +111,7 @@ function PlayerCard({
   voteTarget?: boolean;
   voteSelected?: boolean;
   /** Köy görünümünde evin yeri ve karakterin nerede durduğu. */
-  village?: { slot: VillageSlot; gathering: boolean; inside: boolean };
+  village?: { slot: VillageSlot; gathering: boolean; inside: boolean; crows?: number; bloodTrail?: boolean };
   onClick?: () => void;
 }) {
   // Telefonda kısa veya hafif kayan bir dokunuş da seçim sayılır: seçim parmak kalkınca yapılır,
@@ -141,11 +146,22 @@ function PlayerCard({
       {village ? <>
         <span className="village-garden" aria-hidden="true">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={asset("bahce")} alt="" className="village-garden-img" draggable={false} />
+          <img src={asset(GARDEN_ART[player.garden ?? "bare"])} alt="" className="village-garden-img" draggable={false} />
         </span>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={asset(village.slot.variant)} alt="" className="village-house-img" draggable={false} />
         <span className="village-window-glow" aria-hidden="true" />
+        {/* Gece öldürülenin kapısından sızan kan ve uzaklaşan ayak izleri (gün boyu kalır). */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {village.bloodTrail && <img src={asset("kanIzi")} alt="" className="village-blood" draggable={false} />}
+        {/* Oylamada bu eve düşen her oy için çatıya bir karga konar (en çok 3, fazlası sayıyla). */}
+        {(village.crows ?? 0) > 0 && <span className="village-crows" aria-hidden="true">
+          {Array.from({ length: Math.min(3, village.crows ?? 0) }, (_, index) => (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img key={index} src={asset("karga")} alt="" className="village-crow" style={{ "--crow-i": index, "--crow-x": CROW_SPOTS[index][0], "--crow-y": CROW_SPOTS[index][1] } as React.CSSProperties} draggable={false} />
+          ))}
+          {(village.crows ?? 0) > 3 && <span className="village-crow-count">×{village.crows}</span>}
+        </span>}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {!player.alive && <img src={asset("mezarTasi")} alt="" className="village-grave" draggable={false} />}
         {/* Evin sahibi: karakterler meydandayken ya da oyuncu öldüğünde evin önünde adı yazar. */}
@@ -1351,7 +1367,13 @@ function RoomScreen({
                   mayor={room.phase === "VOTING" && player.id === room.myVoteTarget && me.role === "MAYOR"}
                   voteTarget={room.phase === "VOTING" && actionable}
                   voteSelected={room.phase === "VOTING" && selected}
-                  village={villageMode ? { slot: villageSlots[playerIndex], gathering: villageGathering && player.alive, inside: villageNight } : undefined}
+                  village={villageMode ? {
+                    slot: villageSlots[playerIndex],
+                    gathering: villageGathering && player.alive,
+                    inside: villageNight,
+                    crows: room.phase === "VOTING" ? room.voteTally?.[player.id] ?? 0 : 0,
+                    bloodTrail: (room.phase === "DAY_RESULT" || room.phase === "VOTING") && room.nightResult?.killedPlayerIds.includes(player.id) === true,
+                  } : undefined}
                   onClick={actionable
                   ? () => choosePlayer(player.id)
                   : undefined}

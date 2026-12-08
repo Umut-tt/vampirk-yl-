@@ -157,12 +157,28 @@ export const SIZES: Record<string, [number, number]> = {
   44
  ],
  "koyZeminGunduz": [
-  160,
-  100
+  320,
+  200
+ ],
+ "karga": [
+  16,
+  12
+ ],
+ "kanIzi": [
+  16,
+  33
  ],
  "koyZeminGece": [
-  160,
-  100
+  320,
+  200
+ ],
+ "bahceToprak": [
+  84,
+  59
+ ],
+ "bahceFiliz": [
+  84,
+  59
  ]
 };
 

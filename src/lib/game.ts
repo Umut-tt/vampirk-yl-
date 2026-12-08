@@ -110,10 +110,19 @@ export interface PlayerView {
   avatarLocked: boolean;
   cosmetics: Cosmetics;
   score: number | null;
+  /** Evin bahçesi: tohum ekilene kadar toprak, ekildikten sonra filiz, korunduktan sonra yeşil. Herkese açık. */
+  garden: GardenStage;
   garlic: number;
   voteBonus: number;
   witchHealUsed: boolean;
   witchPoisonUsed: boolean;
+}
+
+export type GardenStage = "bare" | "sprout" | "grown";
+
+function gardenStage(farm: PlayerFarmState | undefined): GardenStage {
+  if (!farm || farm.planted <= 0) return "bare";
+  return farm.protected > 0 || farm.harvested > 0 ? "grown" : "sprout";
 }
 
 export interface RoomView {
@@ -135,6 +144,8 @@ export interface RoomView {
   myActionTarget: string | null;
   myVoteTarget: string | null;
   voteCount: number;
+  /** Oylamada her eve kaç oy düştü: kişi başı 1 sayılır (başkanın çift oyu ve bonuslar gizli kalır), kimin verdiği yazmaz. Çatıdaki kargalar için. */
+  voteTally: Record<string, number>;
   roleRevealReadyCount: number;
   meReady: boolean;
   isMyHunterChoice: boolean;
@@ -396,6 +407,7 @@ function view(room: RoomState, player: Player): RoomView {
     avatarLocked: item.avatarLocked,
     cosmetics: item.cosmetics,
     score: room.phase === "LOBBY" ? null : item.score,
+    garden: room.phase === "LOBBY" ? "bare" : gardenStage(item.farm),
     garlic: item.id === player.id ? item.garlic : 0,
     voteBonus: item.id === player.id ? item.voteBonus : 0,
     witchHealUsed: item.id === player.id && item.role === "WITCH" ? item.witchHealUsed : false,
@@ -427,6 +439,7 @@ function view(room: RoomState, player: Player): RoomView {
     myActionTarget,
     myVoteTarget: room.votes[player.id] ?? null,
     voteCount: room.players.filter((item) => item.alive && Boolean(room.votes[item.id])).length,
+    voteTally: room.phase === "VOTING" ? publicVoteTally(room) : {},
     roleRevealReadyCount: room.roleRevealReadyIds.length,
     meReady: room.roleRevealReadyIds.includes(player.id),
     isMyHunterChoice: room.phase === "HUNTER_CHOICE" && room.pendingHunterIds[0] === player.id,
@@ -452,6 +465,14 @@ function view(room: RoomState, player: Player): RoomView {
     hasVoted: Boolean(room.votes[player.id]),
     winner: room.winner,
   };
+}
+
+function publicVoteTally(room: RoomState) {
+  const tally: Record<string, number> = {};
+  for (const [voterId, targetId] of Object.entries(room.votes)) {
+    if (room.players.some((item) => item.id === voterId && item.alive)) tally[targetId] = (tally[targetId] ?? 0) + 1;
+  }
+  return tally;
 }
 
 function assertHost(room: RoomState, player: Player) {
