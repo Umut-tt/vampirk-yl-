@@ -2,6 +2,14 @@
 
 En yeni kayıt en üstte. Her kayıt: tarih, ne değişti, hangi dosyalar.
 
+## 2026-12-08 — Canlı köy: her oyuncuya bir ev
+
+- Sağdaki "Köy sakinleri" şeridi köy görünümüne dönüştü: evler meydanın arkasında bir ya da iki sıra (`src/lib/village-layout.ts`). Kartlar aynı `.player-card` olarak kaldı, seçim ve oy aynı yoldan çalışıyor.
+- Gündüz karakter kapı önünde, oylamada meydanda; gece içeride ve pencereler yanıyor. Ölen oyuncunun evi kararır, bahçesinde mezar taşı çıkar.
+- Yatayda köy alanı ekranın yarısı (lobide %40). Tarla mini oyununda eski kompakt şerit sürüyor.
+- Köy görselleri şimdilik geçici çizimler; ComfyUI adaylarının nasıl yerleştirileceği `beyin/koy-gorselleri.md` içinde.
+- Lint temiz, `next build` başarılı, 13/13 e2e testi geçti.
+
 ## 2026-12-07 — Tasarım dili: yol haritasının "Şimdi" aşaması
 
 - Palet koyu yeşil-griden gece moru, mum altını ve bordoya geçti (`globals.css` `:root`). Başlıklar Pixelify Sans, gövde Nunito (`layout.tsx`, `next/font`).

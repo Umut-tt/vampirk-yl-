@@ -272,18 +272,21 @@ export function PlayerAvatar({
   actionArt,
   garlic = false,
   mayor = false,
+  fullBody = false,
 }: {
   player: PlayerView;
   effectClass?: string;
   actionArt?: string;
   garlic?: boolean;
   mayor?: boolean;
+  /** Köyde kapı önünde duran tam boy karakter. */
+  fullBody?: boolean;
 }) {
-  const layers = cosmeticLayers(player.cosmetics);
+  const layers = fullBody ? [] : cosmeticLayers(player.cosmetics);
 
   return (
-    <span className={`avatar pixel-art-surface${player.alive ? "" : " avatar-dead"}${effectClass ? ` ${effectClass}` : ""}`} aria-hidden="true">
-      {player.alive && <CharacterSprite avatar={player.cosmetics.avatar} config={player.cosmetics.avatarConfig ?? DEFAULT_AVATAR_CONFIG} />}
+    <span className={`avatar pixel-art-surface${fullBody ? " avatar-full" : ""}${player.alive ? "" : " avatar-dead"}${effectClass ? ` ${effectClass}` : ""}`} aria-hidden="true">
+      {player.alive && <CharacterSprite avatar={player.cosmetics.avatar} config={player.cosmetics.avatarConfig ?? DEFAULT_AVATAR_CONFIG} fullBody={fullBody} />}
       {layers.map((layer) => (
         <PixelArtImage
           key={layer.slot}

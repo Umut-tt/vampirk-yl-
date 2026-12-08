@@ -18,6 +18,8 @@ import { DayNightScene, type Scene } from "@/components/DayNightScene";
 import { FlipCard } from "@/components/FlipCard";
 import { PixelImg } from "@/components/PixelImg";
 import { sfx } from "@/lib/sfx";
+import { asset } from "@/lib/game-assets";
+import { villageLayout, type VillageSlot } from "@/lib/village-layout";
 import { addBots, forgetBots, loadBots, stepBots, TEST_BOTS_ENABLED, type TestBot } from "@/lib/test-bots";
 
 const STORAGE_KEY = "vampir-koylu-session";
@@ -59,6 +61,25 @@ const EXTRA_ROLES: { id: ExtraRole; name: string; summary: string }[] = [
   { id: "MAYOR", name: "Muhtar", summary: "Gündüz oylamasındaki oyu iki sayılır." },
 ];
 
+// Ev kutusu: genişlik hem alan genişliğine hem yüksekliğine sığar (cqw/cqh, köy alanı bir container).
+function villageHouseStyle(slot: VillageSlot): React.CSSProperties {
+  return {
+    "--vx": slot.x,
+    "--vy": slot.y,
+    "--vw": slot.w,
+    "--vwh": slot.wByHeight,
+    zIndex: slot.row === 1 ? 2 : 4,
+  } as React.CSSProperties;
+}
+
+// Meydana yürüyüş: karakter kendi kapısından meydandaki yerine kayar.
+function villageDwellerStyle(slot: VillageSlot, gathering: boolean): React.CSSProperties {
+  return {
+    "--dx": gathering ? slot.px - slot.x : 0,
+    "--dy": gathering ? slot.py - slot.y : 0,
+  } as React.CSSProperties;
+}
+
 function PlayerCard({
   player,
   selected,
@@ -70,6 +91,7 @@ function PlayerCard({
   mayor = false,
   voteTarget = false,
   voteSelected = false,
+  village,
   onClick,
 }: {
   player: PlayerView;
@@ -82,6 +104,8 @@ function PlayerCard({
   mayor?: boolean;
   voteTarget?: boolean;
   voteSelected?: boolean;
+  /** Köy görünümünde evin yeri ve karakterin nerede durduğu. */
+  village?: { slot: VillageSlot; gathering: boolean; inside: boolean };
   onClick?: () => void;
 }) {
   // Telefonda kısa veya hafif kayan bir dokunuş da seçim sayılır: seçim parmak kalkınca yapılır,
@@ -90,7 +114,8 @@ function PlayerCard({
   const handledAt = useRef(0);
   return (
     <div
-      className={`player-card${player.alive ? "" : " dead"}${onClick ? " selectable" : ""}${selected ? " selected" : ""}${voteTarget ? " vote-target" : ""}${voteSelected ? " vote-selected" : ""}${publicDeath ? " fx-shake" : ""}`}
+      className={`player-card${village ? ` village-house village-row-${village.slot.row}${village.inside ? " is-inside" : ""}${village.gathering ? " is-gathering" : ""}` : ""}${player.alive ? "" : " dead"}${onClick ? " selectable" : ""}${selected ? " selected" : ""}${voteTarget ? " vote-target" : ""}${voteSelected ? " vote-selected" : ""}${publicDeath ? " fx-shake" : ""}`}
+      style={village ? villageHouseStyle(village.slot) : undefined}
       onPointerDown={onClick ? (event) => {
         press.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
       } : undefined}
@@ -112,17 +137,41 @@ function PlayerCard({
       aria-pressed={onClick ? Boolean(selected) : undefined}
       onKeyDown={onClick ? (event) => { if (event.key === "Enter" || event.key === " ") onClick(); } : undefined}
     >
-      <PlayerAvatar
-        player={player}
-        effectClass={publicDeath ? "fx-death" : ""}
-        actionArt={actionArt}
-        garlic={garlic}
-        mayor={mayor}
-      />
-      <div style={{ minWidth: 0 }}>
-        <span className="player-name">{player.name}</span>
-        <span className="player-meta">{detail ?? (player.alive ? "Köy sakini" : "Elendi")}</span>
-      </div>
+      {village ? <>
+        <span className="village-garden" aria-hidden="true">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={asset("bahce")} alt="" className="village-garden-img" draggable={false} />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {!player.alive && <img src={asset("mezarTasi")} alt="" className="village-grave" draggable={false} />}
+        </span>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={asset(village.slot.variant)} alt="" className="village-house-img" draggable={false} />
+        <span className="village-window-glow" aria-hidden="true" />
+        <span className="village-dweller" style={villageDwellerStyle(village.slot, village.gathering)}>
+          <PlayerAvatar
+            player={player}
+            effectClass={publicDeath ? "fx-death" : ""}
+            actionArt={actionArt}
+            garlic={garlic}
+            mayor={mayor}
+            fullBody
+          />
+          <span className="player-name">{player.name}</span>
+        </span>
+        <span className="player-meta village-sr-only">{detail ?? (player.alive ? "Köy sakini" : "Elendi")}</span>
+      </> : <>
+        <PlayerAvatar
+          player={player}
+          effectClass={publicDeath ? "fx-death" : ""}
+          actionArt={actionArt}
+          garlic={garlic}
+          mayor={mayor}
+        />
+        <div style={{ minWidth: 0 }}>
+          <span className="player-name">{player.name}</span>
+          <span className="player-meta">{detail ?? (player.alive ? "Köy sakini" : "Elendi")}</span>
+        </div>
+      </>}
       {mark && <span className={`player-mark${voteSelected ? " player-vote-mark" : ""}`}>{mark}</span>}
       {publicDeath && <span className="fx-blood" />}
     </div>
@@ -850,6 +899,25 @@ function RoomScreen({
   const miniGameSceneActive = miniGameWindowActive && fieldSceneReadyAt !== null && me.alive;
   const miniGameActive = miniGameSceneActive && miniGameElapsedMs < 13_000;
   const restingVillage = room.phase === "NIGHT" && nightElapsedSeconds >= miniGameEnd;
+  // Köy görünümü: tarla mini oyunu dışında köy sakinleri listesi, her oyuncunun evi olarak çizilir.
+  const villageMode = !miniGameSceneActive;
+  const villageNight = room.phase === "NIGHT";
+  const villageGathering = room.phase === "VOTING";
+  const villageSlots = villageLayout(room.players.length);
+  // Köy alanının ölçüsü CSS değişkeni olarak yazılır: evler ve yürüyüş bu birimlerle konumlanır.
+  const villageListRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const element = villageListRef.current;
+    if (!element || !villageMode) return;
+    const update = () => {
+      element.style.setProperty("--cqw", `${element.clientWidth / 100}px`);
+      element.style.setProperty("--cqh", `${element.clientHeight / 100}px`);
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [villageMode]);
   const currentTarget = room.myActionTarget;
   const title = room.phase === "LOBBY" ? "Köy meydanı"
     : room.phase === "ROLE_REVEAL" ? "Gizli rol kartı"
@@ -1129,6 +1197,7 @@ function RoomScreen({
     <main
       className={`app-shell room-shell phase-${room.phase.toLowerCase().replace("_", "-")}${miniGameSceneActive ? " night-minigame-active" : ""}`}
       data-rail-cols={railCols}
+      data-village={villageMode ? "on" : undefined}
       style={{ "--rail-cols": railCols, "--rail-rows": Math.ceil(room.players.length / railCols) } as React.CSSProperties}
     >
       <DayNightScene
@@ -1140,7 +1209,7 @@ function RoomScreen({
           if (readyScene === "field") setFieldSceneReadyAt(Date.now());
         }}
       >
-        {(scene !== "field" || !me.alive) && <VillageCharacters players={room.players} resting={restingVillage} />}
+        {!villageMode && (scene !== "field" || !me.alive) && <VillageCharacters players={room.players} resting={restingVillage} />}
         {miniGameActive && me.alive && <FieldGame
           key={`${room.night}-${room.farm.mode}`}
           players={room.players}
@@ -1213,8 +1282,12 @@ function RoomScreen({
               {!room.seerLookedTonight && <button className="button button-secondary button-small" type="button" onClick={() => void act("seer-skip")}>Bu gece bakma</button>}
               {room.seerResult !== null && room.seerResult !== undefined && <span className="seer-result-text">İncelediğin kişi {room.seerResult ? "VAMPİR." : "vampir değil."}</span>}
             </div>}
-            <div className="players-list">
-              {room.players.map((player) => {
+            <div ref={villageListRef} className={`players-list${villageMode ? ` village-list${villageNight ? " village-night" : ""}` : ""}`}>
+              {villageMode && <span className="village-ground" aria-hidden="true">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={asset(villageNight ? "koyZeminGece" : "koyZeminGunduz")} alt="" draggable={false} />
+              </span>}
+              {room.players.map((player, playerIndex) => {
                 const count = room.vampireTargetCounts[player.id] ?? 0;
                 const isVampireTeammate = me.role === "VAMPIRE" && player.role === "VAMPIRE" && player.id !== me.id;
                 const confirmedSelected = room.phase === "NIGHT" && me.role === "WITCH"
@@ -1255,6 +1328,7 @@ function RoomScreen({
                   mayor={room.phase === "VOTING" && player.id === room.myVoteTarget && me.role === "MAYOR"}
                   voteTarget={room.phase === "VOTING" && actionable}
                   voteSelected={room.phase === "VOTING" && selected}
+                  village={villageMode ? { slot: villageSlots[playerIndex], gathering: villageGathering && player.alive, inside: villageNight } : undefined}
                   onClick={actionable
                   ? () => choosePlayer(player.id)
                   : undefined}

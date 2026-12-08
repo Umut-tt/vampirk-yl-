@@ -799,3 +799,81 @@ h2 { font-size: 24px; line-height: 1.1; }
   .room-shell .test-bots-panel { margin: 4px 0; padding: 6px 8px; gap: 4px; }
   .room-shell .test-bots-panel span { display: none; }
 }
+
+/* ── Canlı köy: köy sakinleri listesi, her oyuncunun evi olarak çizilir ─────────────────────────
+   Evler meydanın arkasında bir ya da iki sıra; gündüz kapı önünde, oylamada meydanda, gece içeride.
+   Konumlar köy alanının ölçüsüne göre verilir (--cqw/--cqh: genişlik ve yüksekliğin %1i, ResizeObserver ile) (src/lib/village-layout.ts). */
+.room-shell .players-list.village-list {
+  position: relative; display: block; padding: 0; gap: 0;
+  overflow: hidden; min-height: 220px; background: #2b3a24;
+}
+.village-ground { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+.village-ground img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 40%; image-rendering: pixelated; }
+.village-ground::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, #14102600 55%, #14102655 100%); }
+.village-night .village-ground::after { background: #14102633; }
+
+.room-shell .players-list.village-list .player-card.village-house,
+.room-shell .players-list.village-list .player-card.village-house.selected,
+.room-shell .players-list.village-list .player-card.village-house.vote-target,
+.room-shell .players-list.village-list .player-card.village-house.vote-selected,
+.room-shell .players-list.village-list .player-card.village-house.dead {
+  position: absolute; display: block; padding: 0; gap: 0; min-height: 0; margin: 0;
+  left: calc(var(--vx) * var(--cqw, 1cqw)); top: calc(var(--vy) * var(--cqh, 1cqh));
+  width: min(calc(var(--vw) * var(--cqw, 1cqw)), calc(var(--vwh) * var(--cqh, 1cqh))); aspect-ratio: 10 / 9; height: auto;
+  transform: translate(-50%, -100%); border: 0; background: none; box-shadow: none; opacity: 1; text-align: center;
+}
+.village-house-img { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; object-fit: contain; object-position: 50% 100%; image-rendering: pixelated; transition: filter .8s ease; }
+.village-garden { position: absolute; z-index: 0; left: -14%; width: 128%; bottom: 58%; aspect-ratio: 11 / 4; pointer-events: none; }
+.village-garden-img { width: 100%; height: 100%; object-fit: contain; object-position: 50% 100%; image-rendering: pixelated; }
+.village-grave { position: absolute; left: 40%; bottom: 18%; width: 20%; height: auto; image-rendering: pixelated; }
+.village-window-glow { position: absolute; z-index: 2; inset: 38% 14% 18% 14%; opacity: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 50%, #ffd27aee 0%, #f2c46d77 40%, transparent 74%); mix-blend-mode: screen; transition: opacity 1.2s ease 1s; }
+.village-night .village-house:not(.dead) .village-window-glow { opacity: 1; animation: village-candle 3.2s ease-in-out infinite alternate; }
+@keyframes village-candle { 0% { opacity: .78; } 40% { opacity: 1; } 70% { opacity: .86; } 100% { opacity: .96; } }
+.village-house.dead .village-house-img { filter: grayscale(.75) brightness(.5); }
+.village-night .village-house:not(.dead) .village-house-img { filter: brightness(.62) saturate(.8); }
+
+.village-dweller {
+  position: absolute; z-index: 3; left: 50%; top: 100%; width: 40%;
+  transform: translate(-50%, -82%) translate(calc(var(--dx) * var(--cqw, 1cqw)), calc(var(--dy) * var(--cqh, 1cqh)));
+  transition: transform 1.8s cubic-bezier(.45,.05,.4,1);
+}
+.room-shell .village-dweller .avatar.avatar-full,
+.village-dweller .avatar.avatar-full {
+  position: relative; display: block; width: 100%; height: auto; aspect-ratio: 2 / 3; flex: none;
+  overflow: visible; border: 0; background: none; filter: drop-shadow(1px 2px 0 #0b0816aa);
+}
+.village-dweller .character-sprite { transition: opacity .7s ease .9s, transform .7s ease .9s; }
+.village-house.is-gathering .village-dweller { z-index: 6; }
+.village-house.is-inside .village-dweller .character-sprite { opacity: 0; transform: translateY(-14%) scale(.86); }
+.village-house.dead .village-dweller .avatar { display: none; }
+.room-shell .players-list.village-list .village-dweller .player-name {
+  position: absolute; left: 50%; top: calc(100% + 1px); transform: translateX(-50%);
+  max-width: none; overflow: visible; color: #f3e9d2; font-size: 12px; font-weight: 700; line-height: 1.1;
+  text-shadow: 0 1px 0 #141026, 1px 0 0 #141026, -1px 0 0 #141026, 0 -1px 0 #141026;
+}
+.village-house.dead .village-dweller .player-name { color: #a99dbd; top: -2px; }
+.village-sr-only { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.village-list .player-mark { position: absolute; z-index: 7; top: -14%; left: 50%; transform: translateX(-50%); padding: 0 4px; background: #231b3dee; border: 1px solid #f2c46d; color: #f2c46d; font-size: 12px; }
+
+/* Seçim: evin ve (meydandaysa) karakterin çevresinde altın çizgi. */
+.village-house.selected .village-house-img,
+.village-house.vote-selected .village-house-img,
+.village-house.is-gathering.vote-selected .village-dweller .avatar {
+  filter: drop-shadow(2px 0 0 #f2c46d) drop-shadow(-2px 0 0 #f2c46d) drop-shadow(0 2px 0 #f2c46d) drop-shadow(0 -2px 0 #f2c46d);
+}
+.village-house.selectable:hover .village-house-img { filter: drop-shadow(0 0 4px #f2c46d99); }
+.village-list .player-card.selectable .village-dweller { pointer-events: auto; }
+.village-list .player-card.selectable.is-inside .village-dweller { pointer-events: none; }
+.village-list .player-card.selectable:focus-visible { outline: 2px solid #f2c46d; outline-offset: 2px; }
+.village-list .avatar-action-overlay,.village-list .avatar-garlic-overlay,.village-list .avatar-mayor-overlay { width: 16px; height: 16px; }
+
+@media (orientation: landscape) and (min-width: 700px) {
+  .room-shell[data-village="on"] { --player-rail-width: clamp(300px, 50vw, 720px); }
+  .room-shell.phase-lobby[data-village="on"] { --player-rail-width: clamp(260px, 40vw, 560px); }
+}
+@media (orientation: portrait) and (max-width: 760px) {
+  .room-shell .players-list.village-list { height: min(88vw, 360px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .village-dweller, .village-dweller .character-sprite, .village-window-glow { transition: none; animation: none; }
+}
