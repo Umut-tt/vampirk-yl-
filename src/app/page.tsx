@@ -68,7 +68,8 @@ function villageHouseStyle(slot: VillageSlot): React.CSSProperties {
     "--vy": slot.y,
     "--vw": slot.w,
     "--vwh": slot.wByHeight,
-    zIndex: slot.row === 1 ? 2 : 4,
+    // Arka sıra önde çizilir: kapı önündeki karakterleri öndeki evlerin bahçeleri örtmesin.
+    zIndex: slot.row === 1 ? 4 : 2,
   } as React.CSSProperties;
 }
 
@@ -141,12 +142,14 @@ function PlayerCard({
         <span className="village-garden" aria-hidden="true">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={asset("bahce")} alt="" className="village-garden-img" draggable={false} />
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          {!player.alive && <img src={asset("mezarTasi")} alt="" className="village-grave" draggable={false} />}
         </span>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={asset(village.slot.variant)} alt="" className="village-house-img" draggable={false} />
         <span className="village-window-glow" aria-hidden="true" />
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {!player.alive && <img src={asset("mezarTasi")} alt="" className="village-grave" draggable={false} />}
+        {/* Evin sahibi: karakterler meydandayken ya da oyuncu öldüğünde evin önünde adı yazar. */}
+        {(village.gathering || !player.alive) && <span className="village-plate" aria-hidden="true">{player.name}</span>}
         <span className="village-dweller" style={villageDwellerStyle(village.slot, village.gathering)}>
           <PlayerAvatar
             player={player}
@@ -1302,6 +1305,10 @@ function RoomScreen({
               {villageMode && <span className="village-ground" aria-hidden="true">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={asset(villageNight ? "koyZeminGece" : "koyZeminGunduz")} alt="" draggable={false} />
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={asset("fener")} alt="" className="village-lantern village-lantern-left" draggable={false} />
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={asset("fener")} alt="" className="village-lantern village-lantern-right" draggable={false} />
               </span>}
               {room.players.map((player, playerIndex) => {
                 const count = room.vampireTargetCounts[player.id] ?? 0;

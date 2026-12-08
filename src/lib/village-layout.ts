@@ -28,10 +28,10 @@ export function villageLayout(count: number): VillageSlot[] {
   const back = n - front;
   // Ön sıra en geniş sıradır; arka sıra yarım ev kaydırılır, aralardan görünür.
   const slot = 92 / (front + (back ? 0.5 : 0));
-  const w = Math.min(24, slot * 0.8);
-  const doorFront = twoRows ? 63 : 55;
-  const doorBack = 35;
-  const rowHeight = twoRows ? 26 : 38;
+  const w = Math.min(20, slot * 0.7);
+  const doorFront = twoRows ? 67 : 58;
+  const doorBack = 34;
+  const rowHeight = twoRows ? 28 : 40;
   const slots: VillageSlot[] = [];
   for (let i = 0; i < n; i += 1) {
     const isBack = i >= front;
@@ -44,7 +44,8 @@ export function villageLayout(count: number): VillageSlot[] {
       x,
       y: isBack ? doorBack : doorFront,
       w: isBack ? w * 0.86 : w,
-      wByHeight: rowHeight * (isBack ? 0.86 : 1),
+      // Ev görselleri 3:4; yükseklik sıranın yüksekliğine sığsın.
+      wByHeight: rowHeight * 0.75 * (isBack ? 0.86 : 1),
       row: isBack ? 1 : 0,
       px: 14 + tt * 72,
       // Kalabalıkta iki sıra: biri biraz önde, biri biraz arkada, adlar üst üste binmesin.

@@ -129,32 +129,32 @@ export const SIZES: Record<string, [number, number]> = {
   96
  ],
  "evAhsap": [
-  40,
-  36
+  54,
+  84
  ],
  "evTas": [
-  40,
-  36
+  57,
+  84
  ],
  "evSiva": [
-  40,
-  36
+  54,
+  84
  ],
  "evSaman": [
-  40,
-  36
+  69,
+  84
  ],
  "bahce": [
-  44,
-  16
+  84,
+  59
  ],
  "mezarTasi": [
-  10,
-  12
+  17,
+  22
  ],
  "fener": [
-  10,
-  24
+  13,
+  44
  ],
  "koyZeminGunduz": [
   160,
