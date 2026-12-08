@@ -112,7 +112,17 @@ async function persistRoom(state: RoomState, expectedVersion: number) {
   }
 }
 
+// Son görülme zamanı yalnızca eski oda temizliği için kullanılır (24 saat). Her yoklamada
+// veritabanına yazmak her isteğe fazladan bir tur ekliyordu; oyuncu başına dakikada bir yeter.
+const TOUCH_INTERVAL_MS = 60_000;
+const lastTouchedAt = new Map<string, number>();
+
 async function touchPlayer(code: string, state: RoomState, token: string) {
+  const key = `${code.toUpperCase()}:${tokenHash(token)}`;
+  const now = Date.now();
+  if (now - (lastTouchedAt.get(key) ?? 0) < TOUCH_INTERVAL_MS) return;
+  lastTouchedAt.set(key, now);
+  if (lastTouchedAt.size > 5000) lastTouchedAt.clear();
   const player = state.players.find((item) => item.token === token);
   if (!player) throw new Error("Oyuncu oturumu bulunamadı. Odaya yeniden katılın.");
   const { error } = await createSupabaseAdmin().rpc("touch_room_player", {
