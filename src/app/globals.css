@@ -877,3 +877,8 @@ h2 { font-size: 24px; line-height: 1.1; }
 @media (prefers-reduced-motion: reduce) {
   .village-dweller, .village-dweller .character-sprite, .village-window-glow { transition: none; animation: none; }
 }
+/* Cizilmis karakter PNG'leri (public/game/karakter). Tam boy: alta hizali; bas: ustteki kismi buyutur. */
+.character-sprite-png { position:relative; overflow:hidden; }
+.character-sprite-png img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; object-position:50% 100%; image-rendering:pixelated; image-rendering:crisp-edges; pointer-events:none; }
+.avatar > .character-sprite-head.character-sprite-png { position:absolute; inset:0; width:auto; height:auto; }
+.character-sprite-head.character-sprite-png img { max-width:none; max-height:none; inset:auto; left:-75%; top:-4%; width:250%; height:250%; object-fit:contain; object-position:50% 0; }
