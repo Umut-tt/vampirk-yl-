@@ -37,15 +37,17 @@ test("slow network: a tap shows at once and is not undone by an older poll", asy
     { code, token: players[vampireIndex].token });
   const page = await context.newPage();
   await page.goto("/");
-  await expect(page.locator(".status-value")).toHaveText("GECE NÖBETİ");
+  await expect(page.locator(".status-value")).toHaveText("Gece nöbeti");
 
   // Okumalar 1.5 sn, işlemler 0.6 sn gecikmeli: tıklamadan önce başlayan bir okuma, işlemden sonra döner.
   await page.route("**/api/game", async (route) => {
     const body = route.request().postDataJSON() as { action?: string } | null;
     const delay = body?.action === "read" ? 1500 : body?.action === "night-action" ? 600 : 0;
-    const response = await route.fetch();
+    const response = await route.fetch().catch(() => null);
+    if (!response) return;
+    const payload = await response.body();
     await new Promise((resolve) => setTimeout(resolve, delay));
-    await route.fulfill({ response });
+    await route.fulfill({ status: response.status(), headers: response.headers(), body: payload }).catch(() => undefined);
   });
   await page.waitForTimeout(400);
 

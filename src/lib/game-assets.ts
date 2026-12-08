@@ -21,8 +21,8 @@ export const SIZES: Record<string, [number, number]> = {
   111
  ],
  "avatarSarimsakKorumasi": [
-  62,
-  60
+  48,
+  48
  ],
  "avatarVali": [
   148,
@@ -61,44 +61,44 @@ export const SIZES: Record<string, [number, number]> = {
   92
  ],
  "kartArka": [
-  140,
-  212
+  192,
+  288
  ],
  "kartAvci": [
-  137,
-  212
+  192,
+  288
  ],
  "kartCadi": [
-  136,
-  178
+  192,
+  288
  ],
  "kartDoktor": [
-  182,
-  212
+  192,
+  288
  ],
  "kartGozcu": [
-  141,
-  212
+  192,
+  288
  ],
  "kartKoylu": [
-  147,
-  212
+  192,
+  288
  ],
  "kartSoytari": [
-  137,
-  212
+  192,
+  288
  ],
  "kartVali": [
-  185,
-  212
+  192,
+  288
  ],
  "kartVampir": [
-  140,
-  207
+  192,
+  288
  ],
  "kotSabah": [
-  400,
-  317
+  768,
+  432
  ],
  "koyAksam": [
   400,
@@ -123,6 +123,46 @@ export const SIZES: Record<string, [number, number]> = {
  "vurulmusKundur": [
   95,
   110
+ ],
+ "koyluEkinci": [
+  96,
+  96
+ ],
+ "evAhsap": [
+  54,
+  84
+ ],
+ "evTas": [
+  57,
+  84
+ ],
+ "evSiva": [
+  54,
+  84
+ ],
+ "evSaman": [
+  69,
+  84
+ ],
+ "bahce": [
+  84,
+  59
+ ],
+ "mezarTasi": [
+  17,
+  22
+ ],
+ "fener": [
+  13,
+  44
+ ],
+ "koyZeminGunduz": [
+  160,
+  100
+ ],
+ "koyZeminGece": [
+  160,
+  100
  ]
 };
 

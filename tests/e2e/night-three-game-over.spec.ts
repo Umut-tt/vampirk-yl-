@@ -1,5 +1,7 @@
 import { expect, test, type APIRequestContext, type BrowserContext, type Page } from "@playwright/test";
 
+const ROLE_LABELS: Record<string, string> = { VILLAGER: "Köylü", VAMPIRE: "Vampir", DOCTOR: "Doktor", SEER: "Gözcü", JESTER: "Soytarı", HUNTER: "Avcı", WITCH: "Cadı", MAYOR: "Muhtar" };
+
 type TestPlayer = { name: string; token: string; id: string; role: string | null };
 type PlayerFixture = {
   id: string;
@@ -127,20 +129,20 @@ test("UI completes the third-night harvest and the game-over vote", async ({ bro
     await expect(game.locator(".farm-plot")).toHaveCount(3);
     for (let index = 0; index < 3; index += 1) {
       await game.locator(`[data-plot-index="${index}"]`).click();
-      await expect(game.locator(".field-game-hud .score-chip").filter({ hasText: /^PUAN / })).toHaveText(`PUAN ${index + 1}`);
+      await expect(game.locator(".field-game-hud .score-chip").filter({ hasText: /^Puan / })).toHaveText(`Puan ${index + 1}`);
     }
 
     await expect(game).toBeHidden({ timeout: 20_000 });
-    await page.getByRole("button", { name: "GECEYİ BİTİR" }).click();
+    await page.getByRole("button", { name: "Geceyi bitir" }).click();
     await expect(page.getByRole("heading", { name: `${victim.name} gece elendi.` })).toBeVisible();
-    await page.getByRole("button", { name: "GÜNDÜZ OYLAMASINA GEÇ" }).click();
+    await page.getByRole("button", { name: "Gündüz oylamasına geç" }).click();
     await expect(page.getByRole("heading", { name: "Kimi köyden kovuyorsun?" })).toBeVisible();
 
     await page.locator(".players-panel .player-card").filter({ hasText: finalVoteTarget.name }).click();
     await expect(page.locator(".vote-progress")).toHaveText("1/3 oy verildi");
-    await page.getByRole("button", { name: "OYLAMAYI BİTİR" }).click();
+    await page.getByRole("button", { name: "Oylamayı bitir" }).click();
     await expect(page.getByRole("heading", { name: "Vampirler kazandı" })).toBeVisible();
-    await expect(page.locator(".room-content > .phase-card").first().getByText(`${players[0].name}: ${players[0].role}`)).toBeVisible();
+    await expect(page.locator(".room-content > .phase-card").first().getByText(`${players[0].name}: ${ROLE_LABELS[players[0].role ?? ""] ?? "?"}`)).toBeVisible();
     await page.screenshot({ path: "test-results/play-again-game-over.png" });
 
     const pages: Page[] = [page];
@@ -167,7 +169,7 @@ test("UI completes the third-night harvest and the game-over vote", async ({ bro
     }));
     expect(finishedViews.map((view) => view.phase)).toEqual(["GAME_OVER", "GAME_OVER", "GAME_OVER", "GAME_OVER"]);
     for (const nonHostPage of pages.slice(1)) {
-      await expect(nonHostPage.getByRole("button", { name: /YENİ OYUN/ })).toHaveCount(0);
+      await expect(nonHostPage.getByRole("button", { name: /Yeni oyun/ })).toHaveCount(0);
       await expect(nonHostPage.getByText("Kurucu yeni oyunu başlatabilir.")).toBeVisible();
     }
     const denied = await request.post("/api/game", {
@@ -190,15 +192,15 @@ test("UI completes the third-night harvest and the game-over vote", async ({ bro
         body: JSON.stringify({ error: "Test sırasında geçici hata." }),
       });
     });
-    await page.getByRole("button", { name: /YENİ OYUN/ }).click();
+    await page.getByRole("button", { name: /Yeni oyun/ }).click();
     await expect(page.locator(".toast[role='alert']")).toHaveText("Test sırasında geçici hata.");
-    await expect(page.getByRole("button", { name: "TEKRAR DENE" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Tekrar dene" })).toBeVisible();
     await page.unroute("**/api/game");
 
     const duplicateRequests = [0, 1].map(() => request.post("/api/game", {
       data: { action: "play-again", code, token: players[0].token },
     }));
-    const uiPlayAgain = page.getByRole("button", { name: "TEKRAR DENE" }).click();
+    const uiPlayAgain = page.getByRole("button", { name: "Tekrar dene" }).click();
     const [, duplicateResponses] = await Promise.all([uiPlayAgain, Promise.all(duplicateRequests)]);
     expect(duplicateResponses.every((response) => response.ok())).toBeTruthy();
 
@@ -251,7 +253,7 @@ test("UI completes the third-night harvest and the game-over vote", async ({ bro
     await pages[1].reload();
     await expect(pages[1].getByRole("heading", { name: "Herkes masada mı?" })).toBeVisible();
 
-    await page.getByRole("button", { name: /GİZLİ ROLLERİ DAĞIT/ }).click();
+    await page.getByRole("button", { name: /Gizli rolleri dağıt/ }).click();
     for (const playerPage of pages) {
       await expect(playerPage.getByRole("heading", { name: "Rolünü sessizce öğren" })).toBeVisible();
     }
@@ -261,7 +263,7 @@ test("UI completes the third-night harvest and the game-over vote", async ({ bro
     expect(secondRoles.filter((view) => view.me.role === "VAMPIRE")).toHaveLength(1);
     expect(secondRoles.filter((view) => view.me.role === "DOCTOR")).toHaveLength(1);
 
-    await page.getByRole("button", { name: "HERKES İÇİN GECEYİ BAŞLAT" }).click();
+    await page.getByRole("button", { name: "Herkes için geceyi başlat" }).click();
     for (const playerPage of pages) {
       await expect(playerPage.getByRole("heading", { name: /Hasat ekimi/ })).toBeVisible();
     }
@@ -271,7 +273,7 @@ test("UI completes the third-night harvest and the game-over vote", async ({ bro
     expect(secondNight.every((view) => view.me.score === null && view.me.garlic === 0)).toBeTruthy();
     await pages[1].reload();
     await expect(pages[1].getByRole("heading", { name: /Hasat ekimi/ })).toBeVisible();
-    await page.getByRole("button", { name: "GECEYİ BİTİR" }).click();
+    await page.getByRole("button", { name: "Geceyi bitir" }).click();
     const firstNightResult = await post<RoomViewFixture>(request, code, players[0].token, "read");
     expect(firstNightResult.phase).toBe("DAY_RESULT");
     expect(firstNightResult.nightResult?.awardedPlayerIds).toEqual([]);

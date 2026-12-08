@@ -49,13 +49,13 @@ async function inspectLayout(page: Page, phase: string) {
     if (viewport.width > viewport.height) {
       expect(dimensions.height, `${phase} vertical overflow at ${viewport.width}x${viewport.height}`).toBeLessThanOrEqual(viewport.height);
     }
-    if (viewport.height <= 500 && phase === "KÖY MEYDANI") {
-      const startButton = page.getByRole("button", { name: /GİZLİ ROLLERİ DAĞIT/ });
+    if (viewport.height <= 500 && phase === "Köy meydanı") {
+      const startButton = page.getByRole("button", { name: /Gizli rolleri dağıt/ });
       const bounds = await startButton.boundingBox();
       expect(bounds, `lobby start button missing at ${viewport.width}x${viewport.height}`).not.toBeNull();
       expect(bounds!.y + bounds!.height, `lobby start button clipped at ${viewport.width}x${viewport.height}`).toBeLessThanOrEqual(viewport.height);
     }
-    if (viewport.height <= 500 && phase === "GİZLİ ROL KARTI") {
+    if (viewport.height <= 500 && phase === "Gizli rol kartı") {
       const actions = await page.locator(".role-ready-actions").boundingBox();
       expect(actions, `role actions missing at ${viewport.width}x${viewport.height}`).not.toBeNull();
       expect(actions!.y + actions!.height, `role actions clipped at ${viewport.width}x${viewport.height}: ${JSON.stringify(dimensions.flipCard)}`).toBeLessThanOrEqual(viewport.height);
@@ -108,7 +108,7 @@ test("all room phases fit landscape viewports and retain the portrait fallback",
     }, { code, token: players[0].token });
     const page = await context.newPage();
     await page.goto("/");
-    await inspectLayout(page, "KÖY MEYDANI");
+    await inspectLayout(page, "Köy meydanı");
     await page.setViewportSize(viewports[0]);
     await page.screenshot({ path: "test-results/phase-lobby-844x390.png" });
 
@@ -119,27 +119,27 @@ test("all room phases fit landscape viewports and retain the portrait fallback",
     const doctor = players[revealViews.findIndex((view) => view.me.role === "DOCTOR")];
     const hunter = players[revealViews.findIndex((view) => view.me.role === "HUNTER")];
     if (!vampire || !doctor || !hunter) throw new Error("Could not assign required roles for phase layout test");
-    await inspectLayout(page, "GİZLİ ROL KARTI");
+    await inspectLayout(page, "Gizli rol kartı");
 
     await post(request, code, players[0].token, "begin-night");
-    await expect(page.locator(".status-value")).toHaveText("GECE NÖBETİ");
+    await expect(page.locator(".status-value")).toHaveText("Gece nöbeti");
     await page.evaluate(() => {
       const fixedNow = Date.now();
       Date.now = () => fixedNow;
     });
-    await inspectLayout(page, "GECE NÖBETİ");
+    await inspectLayout(page, "Gece nöbeti");
 
     await post(request, code, vampire.token, "night-action", hunter.id);
     await post(request, code, doctor.token, "night-action", doctor.id);
     await post(request, code, players[0].token, "end-night");
-    await expect(page.locator(".status-value")).toHaveText("AVCININ SON SÖZÜ");
-    await inspectLayout(page, "AVCININ SON SÖZÜ");
+    await expect(page.locator(".status-value")).toHaveText("Avcının son sözü");
+    await inspectLayout(page, "Avcının son sözü");
 
     const hunterTarget = players.find((player) => player.id !== hunter.id && player.id !== vampire.id);
     if (!hunterTarget) throw new Error("Could not find a hunter target");
     await post(request, code, hunter.token, "hunter-shot", hunterTarget.id);
-    await expect(page.locator(".status-value")).toHaveText("GÜN DOĞDU");
-    await inspectLayout(page, "GÜN DOĞDU");
+    await expect(page.locator(".status-value")).toHaveText("Gün doğdu");
+    await inspectLayout(page, "Gün doğdu");
 
     const hunterContext = await browser.newContext({ viewport: viewports[0] });
     try {
@@ -155,14 +155,14 @@ test("all room phases fit landscape viewports and retain the portrait fallback",
     }
 
     await post(request, code, players[0].token, "start-vote");
-    await expect(page.locator(".status-value")).toHaveText("MEYDAN OYLAMASI");
-    await inspectLayout(page, "MEYDAN OYLAMASI");
+    await expect(page.locator(".status-value")).toHaveText("Meydan oylaması");
+    await inspectLayout(page, "Meydan oylaması");
     for (const player of players.filter((item) => item.id !== vampire.id && item.id !== hunter.id && item.id !== hunterTarget.id)) {
       await post(request, code, player.token, "vote", vampire.id);
     }
     await post(request, code, players[0].token, "finish-vote");
-    await expect(page.locator(".status-value")).toHaveText("OYUN SONA ERDİ");
-    await inspectLayout(page, "OYUN SONA ERDİ");
+    await expect(page.locator(".status-value")).toHaveText("Oyun sona erdi");
+    await inspectLayout(page, "Oyun sona erdi");
   } finally {
     await context.close();
   }
