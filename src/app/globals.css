@@ -894,3 +894,16 @@ h2 { font-size: 24px; line-height: 1.1; }
 /* Gönderilen işlem sunucudan dönene kadar görünür geri bildirim. */
 .button[aria-busy="true"] { opacity:.65; cursor:progress; }
 .button[aria-busy="true"]::after { content:" …"; }
+
+/* Köy: oylamada çatıya konan kargalar, gece ölümünden kalan kan izi */
+.village-crows { position: absolute; z-index: 7; inset: 0; pointer-events: none; }
+.village-crow { position: absolute; width: 62%; height: auto; left: var(--crow-x); top: var(--crow-y); translate: -50% 0; image-rendering: pixelated; filter: drop-shadow(1px 0 0 #c9bfd9cc) drop-shadow(-1px 0 0 #c9bfd9cc) drop-shadow(0 -1px 0 #c9bfd9cc) drop-shadow(0 2px 1px #0b0816aa); transform-origin: 50% 100%; animation: village-crow-land .5s steps(4) both, village-crow-peck 2.6s steps(2) calc(.6s + var(--crow-i) * .37s) infinite; }
+.village-crow:nth-child(even) { transform: scaleX(-1); animation-name: village-crow-land-flip, village-crow-peck-flip; }
+.village-crow-count { position: absolute; left: 86%; top: 0; translate: -50% 0; font: 700 clamp(9px, 1.1vw, 13px)/1 var(--font-body, sans-serif); color: #f3e9d2; background: #0b0816cc; border: 1px solid #3e3366; padding: 1px 4px; border-radius: 4px; }
+@keyframes village-crow-land { from { opacity: 0; translate: -50% -60%; } to { opacity: 1; translate: -50% 0; } }
+@keyframes village-crow-land-flip { from { opacity: 0; translate: -50% -60%; transform: scaleX(-1); } to { opacity: 1; translate: -50% 0; transform: scaleX(-1); } }
+@keyframes village-crow-peck { 0%, 80% { rotate: 0deg; } 90% { rotate: -14deg; } }
+@keyframes village-crow-peck-flip { 0%, 80% { rotate: 0deg; transform: scaleX(-1); } 90% { rotate: 14deg; transform: scaleX(-1); } }
+.village-blood { position: absolute; z-index: 3; left: 30%; top: 84%; width: 50%; height: auto; image-rendering: pixelated; pointer-events: none; animation: village-blood-in 1.6s steps(6) both; }
+@keyframes village-blood-in { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
+@media (prefers-reduced-motion: reduce) { .village-crow, .village-blood { animation: none; } }

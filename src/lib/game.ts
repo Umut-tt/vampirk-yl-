@@ -144,6 +144,8 @@ export interface RoomView {
   myActionTarget: string | null;
   myVoteTarget: string | null;
   voteCount: number;
+  /** Oylamada her eve kaç oy düştü: kişi başı 1 sayılır (başkanın çift oyu ve bonuslar gizli kalır), kimin verdiği yazmaz. Çatıdaki kargalar için. */
+  voteTally: Record<string, number>;
   roleRevealReadyCount: number;
   meReady: boolean;
   isMyHunterChoice: boolean;
@@ -437,6 +439,7 @@ function view(room: RoomState, player: Player): RoomView {
     myActionTarget,
     myVoteTarget: room.votes[player.id] ?? null,
     voteCount: room.players.filter((item) => item.alive && Boolean(room.votes[item.id])).length,
+    voteTally: room.phase === "VOTING" ? publicVoteTally(room) : {},
     roleRevealReadyCount: room.roleRevealReadyIds.length,
     meReady: room.roleRevealReadyIds.includes(player.id),
     isMyHunterChoice: room.phase === "HUNTER_CHOICE" && room.pendingHunterIds[0] === player.id,
@@ -462,6 +465,14 @@ function view(room: RoomState, player: Player): RoomView {
     hasVoted: Boolean(room.votes[player.id]),
     winner: room.winner,
   };
+}
+
+function publicVoteTally(room: RoomState) {
+  const tally: Record<string, number> = {};
+  for (const [voterId, targetId] of Object.entries(room.votes)) {
+    if (room.players.some((item) => item.id === voterId && item.alive)) tally[targetId] = (tally[targetId] ?? 0) + 1;
+  }
+  return tally;
 }
 
 function assertHost(room: RoomState, player: Player) {

@@ -2,6 +2,14 @@
 
 En yeni kayıt en üstte. Her kayıt: tarih, ne değişti, hangi dosyalar.
 
+## 2026-12-08 — Bahçe ekimi, yeni köy zemini, kargalar ve kan izi
+
+- Bahçe oyuncunun tarlasına göre değişir: ekilene kadar toprak (`bahceToprak`), ekilince filiz (`bahceFiliz`), korununca ya da hasat edilince yeşil (`bahce`). `PlayerView.garden` sunucuda hesaplanır.
+- Köy zemini yenilendi (`koyZeminGunduz`/`koyZeminGece`, 320×200): ağaç sırası ComfyUI adayından alındı; çim, yollar ve taş meydan palet renkleriyle çizildi. Üretim betiği proje dosyalarında: `tasarim-araci/zemin_kur.py`.
+- Oylamada her eve düşen oy kadar çatıya karga konar (en çok 3, fazlası sayıyla). `RoomView.voteTally` kişi başı 1 sayar, kimin verdiğini ve başkanın çift oyunu göstermez.
+- Gece öldürülen oyuncunun kapısında gün boyu kan ve uzaklaşan ayak izleri görünür (`kanIzi`).
+- Sırada bekleyen işler: `beyin/yapilacaklar.md`.
+
 ## 2026-12-08 — Canlı köy: her oyuncuya bir ev
 
 - Sağdaki "Köy sakinleri" şeridi köy görünümüne dönüştü: evler meydanın arkasında bir ya da iki sıra (`src/lib/village-layout.ts`). Kartlar aynı `.player-card` olarak kaldı, seçim ve oy aynı yoldan çalışıyor.

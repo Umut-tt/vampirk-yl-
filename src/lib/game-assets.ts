@@ -160,6 +160,14 @@ export const SIZES: Record<string, [number, number]> = {
   320,
   200
  ],
+ "karga": [
+  16,
+  12
+ ],
+ "kanIzi": [
+  16,
+  33
+ ],
  "koyZeminGece": [
   320,
   200
