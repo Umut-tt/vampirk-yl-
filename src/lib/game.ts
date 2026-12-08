@@ -110,10 +110,19 @@ export interface PlayerView {
   avatarLocked: boolean;
   cosmetics: Cosmetics;
   score: number | null;
+  /** Evin bahçesi: tohum ekilene kadar toprak, ekildikten sonra filiz, korunduktan sonra yeşil. Herkese açık. */
+  garden: GardenStage;
   garlic: number;
   voteBonus: number;
   witchHealUsed: boolean;
   witchPoisonUsed: boolean;
+}
+
+export type GardenStage = "bare" | "sprout" | "grown";
+
+function gardenStage(farm: PlayerFarmState | undefined): GardenStage {
+  if (!farm || farm.planted <= 0) return "bare";
+  return farm.protected > 0 || farm.harvested > 0 ? "grown" : "sprout";
 }
 
 export interface RoomView {
@@ -396,6 +405,7 @@ function view(room: RoomState, player: Player): RoomView {
     avatarLocked: item.avatarLocked,
     cosmetics: item.cosmetics,
     score: room.phase === "LOBBY" ? null : item.score,
+    garden: room.phase === "LOBBY" ? "bare" : gardenStage(item.farm),
     garlic: item.id === player.id ? item.garlic : 0,
     voteBonus: item.id === player.id ? item.voteBonus : 0,
     witchHealUsed: item.id === player.id && item.role === "WITCH" ? item.witchHealUsed : false,

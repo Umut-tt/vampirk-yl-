@@ -61,6 +61,9 @@ const EXTRA_ROLES: { id: ExtraRole; name: string; summary: string }[] = [
   { id: "MAYOR", name: "Muhtar", summary: "Gündüz oylamasındaki oyu iki sayılır." },
 ];
 
+// Bahçe: tohum ekilene kadar çıplak toprak; ekilince filiz, korununca yeşillik.
+const GARDEN_ART = { bare: "bahceToprak", sprout: "bahceFiliz", grown: "bahce" } as const;
+
 // Ev kutusu: genişlik hem alan genişliğine hem yüksekliğine sığar (cqw/cqh, köy alanı bir container).
 function villageHouseStyle(slot: VillageSlot): React.CSSProperties {
   return {
@@ -141,7 +144,7 @@ function PlayerCard({
       {village ? <>
         <span className="village-garden" aria-hidden="true">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={asset("bahce")} alt="" className="village-garden-img" draggable={false} />
+          <img src={asset(GARDEN_ART[player.garden ?? "bare"])} alt="" className="village-garden-img" draggable={false} />
         </span>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={asset(village.slot.variant)} alt="" className="village-house-img" draggable={false} />
