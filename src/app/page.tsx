@@ -9,7 +9,7 @@ import { validatePlayerName } from "@/lib/player-name";
 import { DEFAULT_VILLAGE_NAME } from "@/lib/game-constants";
 import { GameServiceError, httpGameService } from "@/lib/game-service";
 import { QRCodeSVG } from "qrcode.react";
-import { AvatarConfigEditor, AvatarPicker, GarlicArtwork, PlayerAvatar, ROLE_BRIEFS, ROLE_NAMES, VillageCharacters } from "@/components/player-art";
+import { AvatarPicker, AvatarPreview, GarlicArtwork, PlayerAvatar, ROLE_BRIEFS, ROLE_NAMES, VillageCharacters } from "@/components/player-art";
 import { subscribeToRoom } from "@/lib/supabase-browser";
 import { NarratorAudioManager } from "@/lib/narrator-audio";
 import type { NarratorCue } from "@/lib/narrator-assets";
@@ -805,16 +805,6 @@ function RoomScreen({
     }
   }
 
-  async function updateAvatarConfig(config: AvatarConfig) {
-    setAvatarBusy(true);
-    try {
-      const success = await act("set-avatar-config", JSON.stringify(config));
-      if (success) saveAvatarPreference(me.cosmetics.avatar, config);
-    } finally {
-      setAvatarBusy(false);
-    }
-  }
-
   async function closeRoom() {
     setError("");
     setErrorPhase(null);
@@ -941,13 +931,7 @@ function RoomScreen({
                 <PlayerAvatar player={me} />
                 <div><strong>{me.name}</strong><span>{PLAYER_AVATARS.includes(me.cosmetics.avatar as typeof PLAYER_AVATARS[number]) ? me.cosmetics.avatar.replace("villager-", "Köylü ") : "Köylü"}</span></div>
               </div>
-            : <AvatarConfigEditor
-                avatar={me.cosmetics.avatar}
-                name={me.name}
-                config={me.cosmetics.avatarConfig ?? DEFAULT_AVATAR_CONFIG}
-                disabled={avatarBusy}
-                onChange={(config) => { void updateAvatarConfig(config); }}
-              />}
+            : <AvatarPreview avatar={me.cosmetics.avatar} name={me.name} />}
           <div className="game-actions avatar-lock-actions">
             {me.avatarLocked
               ? <button className="button button-secondary button-small" disabled={avatarBusy} onClick={() => { void updateAvatar("unlock-avatar"); }}>Kilidi aç · değiştir</button>

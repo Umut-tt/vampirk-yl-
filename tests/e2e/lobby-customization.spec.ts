@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("lobby customization is editable until the avatar is locked", async ({ browser, request }) => {
+test("lobby character can be picked until the avatar is locked", async ({ browser, request }) => {
   const createdResponse = await request.post("/api/game", {
     data: {
       action: "create",
@@ -26,22 +26,20 @@ test("lobby customization is editable until the avatar is locked", async ({ brow
     await expect(page.getByRole("heading", { name: "Herkes masada mı?" })).toBeVisible();
     await expect(page.locator(".avatar-config-preview strong")).toHaveText("Lobby Test");
     await expect(page.locator(".avatar-config-preview small")).toHaveText("Ekinci");
-    await expect(page.getByRole("button", { name: "Ten sonraki" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Rastgele", exact: true })).toBeVisible();
+    // Karakterler hazır çizim: ten/saç/kıyafet ayarları artık yok.
+    await expect(page.getByRole("button", { name: "Ten sonraki" })).toHaveCount(0);
+    await expect(page.locator(".avatar-config-control")).toHaveCount(0);
+    await expect(page.locator(".avatar-config-preview img")).toHaveAttribute("src", "/game/karakter/villager-01.png");
     await page.screenshot({ path: "test-results/lobby-customization.png" });
-    await page.locator(".avatar-config-editor").scrollIntoViewIfNeeded();
-    await page.screenshot({ path: "test-results/lobby-editor.png" });
 
-    await page.getByRole("button", { name: "Ten sonraki" }).click();
-    await expect(page.locator(".avatar-config-control").filter({ hasText: "Ten" })).toContainText("Esmer");
-
+    await expect(page.locator(".avatar-picker")).toBeVisible();
     await page.getByRole("button", { name: "Seçimimi kilitle" }).click();
     await expect(page.getByRole("button", { name: "Kilidi aç · değiştir" })).toBeVisible();
-    await expect(page.locator(".avatar-config-editor")).toHaveCount(0);
+    await expect(page.locator(".avatar-config-preview")).toHaveCount(0);
     await expect(page.locator(".avatar-picker")).toHaveCount(0);
 
     await page.getByRole("button", { name: "Kilidi aç · değiştir" }).click();
-    await expect(page.getByRole("button", { name: "Ten sonraki" })).toBeVisible();
+    await expect(page.locator(".avatar-config-preview")).toBeVisible();
     await expect(page.locator(".avatar-picker")).toBeVisible();
   } finally {
     await context.close();
