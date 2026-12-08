@@ -174,53 +174,16 @@ function CharacterSprite({ avatar, config = DEFAULT_AVATAR_CONFIG, fullBody = fa
   );
 }
 
-export const AVATAR_CONFIG_FIELDS: { key: keyof AvatarConfig; label: string; values: string[] }[] = [
-  { key: "skin", label: "Ten", values: ["Açık", "Buğday", "Esmer", "Koyu"] },
-  { key: "hairStyle", label: "Saç biçimi", values: ["Kısa", "Açık", "Uzun", "At kuyruğu"] },
-  { key: "hairColor", label: "Saç rengi", values: ["Gece", "Kestane", "Kızıl", "Altın", "Mor"] },
-  { key: "outfitColor", label: "Kıyafet", values: ["Toprak", "Mavi", "Bordo", "Orman", "Bakır", "Mürdüm"] },
-  { key: "accessory", label: "Aksesuar", values: ["Yok", "Maske", "Atkı", "Tüy", "Çiçek"] },
-];
-
-export function AvatarConfigEditor({ avatar, name, config, disabled, onChange }: {
-  avatar: string;
-  name: string;
-  config: AvatarConfig;
-  disabled?: boolean;
-  onChange: (config: AvatarConfig) => void;
-}) {
-  return (
-    <div className="avatar-config-editor" aria-label="Karakter parçaları">
-      <div className="avatar-config-preview">
-        <span className="avatar-config-sprite"><CharacterSprite avatar={avatar} config={config} fullBody /></span>
-        <span><strong>{name}</strong><small>{PLAYER_AVATAR_NAMES[avatar as PlayerAvatarId] ?? "Köylü"}</small></span>
-        <button
-          type="button"
-          className="button button-secondary button-small avatar-config-random"
-          disabled={disabled}
-          onClick={() => onChange({
-            skin: Math.floor(Math.random() * 4),
-            hairStyle: Math.floor(Math.random() * 4),
-            hairColor: Math.floor(Math.random() * 5),
-            outfitColor: Math.floor(Math.random() * 6),
-            accessory: Math.floor(Math.random() * 5),
-          })}
-        >
-          Rastgele
-        </button>
-      </div>
-      {AVATAR_CONFIG_FIELDS.map(({ key, label, values }) => (
-        <div className="avatar-config-control" key={key}>
-          <span className="avatar-config-label">{label}</span>
-          <button type="button" aria-label={`${label} önceki`} disabled={disabled} onClick={() => onChange({ ...config, [key]: (config[key] + values.length - 1) % values.length })}>◀</button>
-          <strong>{values[config[key]]}</strong>
-          <button type="button" aria-label={`${label} sonraki`} disabled={disabled} onClick={() => onChange({ ...config, [key]: (config[key] + 1) % values.length })}>▶</button>
-        </div>
-      ))}
-    </div>
-  );
-}
-
+/** Lobide seçili karakterin önizlemesi. Karakterler hazır çizim olduğu için renk/parça ayarı yok. */
+export function AvatarPreview({ avatar, name }: { avatar: string; name: string }) {
+  return (
+    <div className="avatar-config-preview">
+      <span className="avatar-config-sprite"><CharacterSprite avatar={avatar} fullBody /></span>
+      <span><strong>{name}</strong><small>{PLAYER_AVATAR_NAMES[avatar as PlayerAvatarId] ?? "Köylü"}</small></span>
+    </div>
+  );
+}
+
 export function AvatarPicker({ player, players, disabled, onChange, onRandom }: {
   player: PlayerView;
   players: PlayerView[];
