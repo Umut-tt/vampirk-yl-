@@ -195,11 +195,33 @@ function SoundToggle({ muted, onToggle }: { muted: boolean; onToggle: () => void
 
 function NarratorControl({ room }: { room: RoomView }) {
   const [prepared, setPrepared] = useState(false);
+  const [enabled, setEnabled] = useState(true);
   const manager = useRef<NarratorAudioManager | null>(null);
   const previousPhase = useRef<RoomView["phase"] | null>(null);
   const previousDeaths = useRef("");
   const resultTimer = useRef<number | null>(null);
   manager.current ??= new NarratorAudioManager();
+
+  // Anlatıcı kurucu için varsayılan olarak açık. Tarayıcılar sesi ancak bir dokunuştan sonra çaldığından
+  // ilk dokunuşta (ör. "Oyunu başlat") kendiliğinden hazırlanır; menüden kapatılabilir.
+  useEffect(() => {
+    try { if (window.localStorage.getItem("vk-narrator") === "off") setEnabled(false); } catch {}
+  }, []);
+
+  useEffect(() => {
+    if (!room.isHost || !enabled || prepared) return;
+    const unlock = () => {
+      window.removeEventListener("pointerdown", unlock, true);
+      window.removeEventListener("keydown", unlock, true);
+      void manager.current?.prepare().then(() => setPrepared(true));
+    };
+    window.addEventListener("pointerdown", unlock, true);
+    window.addEventListener("keydown", unlock, true);
+    return () => {
+      window.removeEventListener("pointerdown", unlock, true);
+      window.removeEventListener("keydown", unlock, true);
+    };
+  }, [enabled, prepared, room.isHost]);
 
   useEffect(() => {
     if (!room.isHost) return;
@@ -239,7 +261,7 @@ function NarratorControl({ room }: { room: RoomView }) {
     } else if (phaseChanged && room.phase === "VOTING") cue = "voting";
     else if (phaseChanged && room.phase === "HUNTER_CHOICE") cue = "hunterChoice";
     else if (phaseChanged && room.phase === "GAME_OVER") cue = "gameOver";
-    if (prepared && cue) manager.current?.play(cue, (playing) => sfx.setDucked(playing));
+    if (enabled && prepared && cue) manager.current?.play(cue, (playing) => sfx.setDucked(playing));
 
     if (phaseChanged && room.phase === "NIGHT") sfx.play("night");
     if (phaseChanged && room.phase === "DAY_RESULT") {
@@ -263,7 +285,7 @@ function NarratorControl({ room }: { room: RoomView }) {
     ) {
       sfx.play("kill");
     }
-  }, [prepared, room]);
+  }, [enabled, prepared, room]);
 
   useEffect(() => () => {
     manager.current?.stop();
@@ -276,12 +298,22 @@ function NarratorControl({ room }: { room: RoomView }) {
     <button
       className="button button-secondary button-small"
       type="button"
+      aria-pressed={enabled}
       onClick={async () => {
+        const next = !enabled;
+        setEnabled(next);
+        try { window.localStorage.setItem("vk-narrator", next ? "on" : "off"); } catch {}
+        if (!next) {
+          manager.current?.stop();
+          sfx.setDucked(false);
+          return;
+        }
         await manager.current?.prepare();
         setPrepared(true);
+        manager.current?.play("roleReveal", (playing) => sfx.setDucked(playing));
       }}
     >
-      {prepared ? "Anlatıcı sesi hazır ✓" : "Anlatıcı sesini aç"}
+      {enabled ? "Anlatıcı: açık" : "Anlatıcı: kapalı"}
     </button>
   );
 }
