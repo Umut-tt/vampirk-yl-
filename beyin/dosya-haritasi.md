@@ -30,6 +30,7 @@ Taranmayan klasörler (üretilen veya büyük): `VampirKoylu\node_modules`, `Vam
 - `app/layout.tsx`, `app/globals.css`: kök düzen ve global stiller.
 - `app/api/game/route.ts`: oyun HTTP uç noktası.
 - `app/api/cron/cleanup/route.ts`: `CRON_SECRET` ile korunan temizlik.
+- `app/fonts/`: Pixelify Sans ve Nunito dosyaları, lisanslarıyla.
 - `app/manifest.ts`: ana ekrana ekleme bilgisi.
 - `lib/game.ts`: oyun kuralları (~34 KB). Ana iş mantığı.
 - `lib/game-service.ts`: servis katmanı, HTTP arayüzünü korur.

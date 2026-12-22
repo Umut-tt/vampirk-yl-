@@ -12,6 +12,7 @@ En yeni kayıt en üstte. Her kayıt: tarih, ne değişti, hangi dosyalar.
 - **Tıkanan oyunlar:** ayrılma sunucuya bildirilir, kurucu oyuncu çıkarabilir ve yönetimi devredebilir, bağlantısı kopan kurucunun yerine geçilebilir, avcı beklenmeden devam edilebilir, oylamada çekimser kalınabilir, cadı seçimini geri alabilir.
 - **Oda ayarları** lobiye geldi (`configure-room`). Geri sayım sunucu saatine göre.
 - **Kolaylıklar:** Rolüm düğmesi (vampire takımı, gözcüye defteri), Nasıl oynanır, ekranın açık kalması, ana ekrana ekleme.
+- **Yazı tipleri repoda** (`src/app/fonts/`): Vercel derlemesi Google Fonts yanıtını okuyamayıp `next/font` hatasıyla duruyordu; derleme artık dışarıdan yazı tipi indirmiyor.
 - Silinenler: `fx-demo`, `pixel-assets.ts`, boş `public/assets/`, kullanılmayan `RoleRevealCard` ve `VillageScene`.
 - Testler: `rules.spec.ts` (kurallar, tarayıcısız) ve `exile-and-progress.spec.ts`. Supabase modu yalnızca kod okunarak kontrol edildi; şema değişmedi, yeni migration gerekmez.
 
