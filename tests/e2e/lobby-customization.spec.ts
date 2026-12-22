@@ -110,7 +110,7 @@ test("a dead player gets spectator guidance and follows the host into voting", a
     await page.screenshot({ path: "test-results/dead-spectator.png" });
 
     await post("start-vote", players[0].token);
-    await expect(page.getByRole("heading", { name: "Kimi köyden kovuyorsun?" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Kimi köyden sürüyorsun?" })).toBeVisible();
     await expect(page.locator(".phase-card")).toContainText("Öldün, izleyebilirsin. Oy veremezsin.");
   } finally {
     await context.close();

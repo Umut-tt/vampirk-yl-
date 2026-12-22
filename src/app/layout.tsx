@@ -10,6 +10,14 @@ const body = Nunito({ subsets: ["latin", "latin-ext"], weight: ["400", "600", "7
 export const metadata: Metadata = {
   title: "Vampir Köylü — Gece nöbeti",
   description: "Masada birlikte oynanan, sessiz gece fazlı sosyal çıkarım oyunu.",
+  icons: { icon: "/icons/icon-192.png", apple: "/icons/icon-192.png" },
+  appleWebApp: { capable: true, title: "Vampir Köylü", statusBarStyle: "black-translucent" },
+  openGraph: {
+    title: "Vampir Köylü",
+    description: "Köye davetlisin. Telefonunu al, masaya otur.",
+    locale: "tr_TR",
+    type: "website",
+  },
 };
 
 export const viewport: Viewport = {

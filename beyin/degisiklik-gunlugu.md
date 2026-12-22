@@ -2,6 +2,19 @@
 
 En yeni kayıt en üstte. Her kayıt: tarih, ne değişti, hangi dosyalar.
 
+## 2026-12-22 — Eksikleri tamamlama: sürgün, mevsim, ilerleme, kural düzeltmeleri
+
+- **Sürgün sahnesi** (`ExileScene.tsx`): köylüler meydanda toplanır, sürgün edilen fenerle yoldan uzaklaşır, evinin ışığı söner, kapısı tahtalanır, rolü açıklanır. Sürgün edilenin evinde mezar taşı yerine tahtalı kapı kalır (`PlayerView.exit`).
+- **Mevsim ve hava** (`season.ts`, `WeatherLayer.tsx`): gerçek tarihe ve İstanbul saatine bağlı. Kar aralık–şubat, yağmur ya da bulut mart–nisan ve ekim–kasım, güneş mayıs–eylül.
+- **İlerleme ve kozmetik** (`progress.ts`, `house-cosmetics.ts`, `HouseDecor.tsx`): oyun 20, galibiyet +30, hayatta kalmak +10 puan. Çatı, duvar, bahçe süsü, fener ve pelerin seviyeyle açılır. Cihazda saklanır.
+- **Oyun sonu özeti** (`GameSummary.tsx`): roller, gece olayları, kim kime oy verdi. Oyun sürerken sunucu bu kaydı göndermez.
+- **Kural düzeltmeleri** (`game.ts`): iki doktorun seçimi birbirini eziyor ve birbirine görünüyordu; seçim yapmayan vampir saldırıyı iptal ediyordu; vampirler çoğunlukla başlanabiliyordu; avcının vurduğu kişi gündüz sonucunda yazmıyordu.
+- **Tıkanan oyunlar:** ayrılma sunucuya bildirilir, kurucu oyuncu çıkarabilir ve yönetimi devredebilir, bağlantısı kopan kurucunun yerine geçilebilir, avcı beklenmeden devam edilebilir, oylamada çekimser kalınabilir, cadı seçimini geri alabilir.
+- **Oda ayarları** lobiye geldi (`configure-room`). Geri sayım sunucu saatine göre.
+- **Kolaylıklar:** Rolüm düğmesi (vampire takımı, gözcüye defteri), Nasıl oynanır, ekranın açık kalması, ana ekrana ekleme.
+- Silinenler: `fx-demo`, `pixel-assets.ts`, boş `public/assets/`, kullanılmayan `RoleRevealCard` ve `VillageScene`.
+- Testler: `rules.spec.ts` (kurallar, tarayıcısız) ve `exile-and-progress.spec.ts`. Supabase modu yalnızca kod okunarak kontrol edildi; şema değişmedi, yeni migration gerekmez.
+
 ## 2026-12-08 — Bahçe ekimi, yeni köy zemini, kargalar ve kan izi
 
 - Bahçe oyuncunun tarlasına göre değişir: ekilene kadar toprak (`bahceToprak`), ekilince filiz (`bahceFiliz`), korununca ya da hasat edilince yeşil (`bahce`). `PlayerView.garden` sunucuda hesaplanır.

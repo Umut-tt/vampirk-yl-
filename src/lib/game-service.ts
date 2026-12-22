@@ -1,4 +1,5 @@
 import type { ExtraRole, Reward, RoomView } from "@/lib/game";
+import type { HouseConfig } from "@/lib/house-cosmetics";
 import type { AvatarConfig } from "@/lib/player-avatars";
 
 export class GameServiceError extends Error {
@@ -20,8 +21,9 @@ export interface GameService {
     extraRoles: ExtraRole[];
     avatar?: string;
     avatarConfig?: AvatarConfig;
+    house?: HouseConfig;
   }): Promise<{ token: string; room: RoomView }>;
-  joinRoom(code: string, name: string, avatar?: string, avatarConfig?: AvatarConfig): Promise<{ token: string; room: RoomView }>;
+  joinRoom(code: string, name: string, avatar?: string, avatarConfig?: AvatarConfig, house?: HouseConfig): Promise<{ token: string; room: RoomView }>;
   readRoom(code: string, token: string): Promise<RoomView>;
   act(code: string, token: string, action: string, value?: string | number): Promise<RoomView>;
   closeRoom(code: string, token: string): Promise<void>;
@@ -39,11 +41,11 @@ async function post(body: Record<string, unknown>) {
   return data;
 }
 
-const RETRYABLE_ACTIONS = new Set(["vote", "score", "night-action", "witch-heal", "witch-poison", "play-again"]);
+const RETRYABLE_ACTIONS = new Set(["vote", "score", "night-action", "witch-heal", "witch-poison", "witch-cancel", "abstain", "leave", "play-again"]);
 
 export const httpGameService: GameService = {
   createRoom: (input) => post({ action: "create", ...input }),
-  joinRoom: (code, name, avatar, avatarConfig) => post({ action: "join", code, name, avatar, avatarConfig }),
+  joinRoom: (code, name, avatar, avatarConfig, house) => post({ action: "join", code, name, avatar, avatarConfig, house }),
   readRoom: (code, token) => post({ action: "read", code, token }),
   act: async (code, token, action, value) => {
     for (let attempt = 0; attempt < 3; attempt += 1) {

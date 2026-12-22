@@ -41,6 +41,6 @@ test("host can fill the room with test bots and play a round on one device", asy
     await page.waitForTimeout(3_000);
     const finish = page.getByRole("button", { name: "Oylamayı bitir" });
     if (await finish.isVisible()) await finish.click();
-    await expect(page.getByRole("heading", { name: /köyden kovuldu|kimse elenmedi|kazandı/ })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole("heading", { name: /köyden sürgün edildi|kimse elenmedi|kazandı/ })).toBeVisible({ timeout: 15_000 });
   }
 });

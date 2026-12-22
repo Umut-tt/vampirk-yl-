@@ -234,7 +234,6 @@ h2 { font-size: 24px; line-height: 1.1; }
 .sound-toggle { min-width:38px; min-height:36px; padding:7px 9px; }
 .game-over-art { display:flex; justify-content:center; margin:16px 0; }
 .player-card.selectable:active { transform:scale(.98); }
-.fx-demo-page { min-height:100vh; }
 .garlic-inventory { display:flex; align-items:center; gap:9px; margin-top:12px; padding:8px 10px; color:#efe6d2; background:#2a2148; font-size:13px; line-height:1.5; }
 .garlic-art { position:relative; display:inline-grid; width:24px; height:24px; flex:0 0 24px; place-items:center; }
 .garlic-art img { width:100%; height:100%; image-rendering:pixelated; }
@@ -907,3 +906,120 @@ h2 { font-size: 24px; line-height: 1.1; }
 .village-blood { position: absolute; z-index: 3; left: 30%; top: 84%; width: 50%; height: auto; image-rendering: pixelated; pointer-events: none; animation: village-blood-in 1.6s steps(6) both; }
 @keyframes village-blood-in { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
 @media (prefers-reduced-motion: reduce) { .village-crow, .village-blood { animation: none; } }
+
+/* Mevsim ve hava: gerçek takvime bağlı (src/lib/season.ts). */
+.weather { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.village-list > .weather { z-index: 8; }
+.weather > span { position: absolute; inset: -256px 0 0; display: none; background-size: 256px; image-rendering: pixelated; will-change: transform; }
+.weather-kar > span, .weather-yagmur > span { display: block; background-image: url("/game/havaKar.png"); animation: weather-fall 9s linear infinite; }
+.weather-kar > span + span { background-size: 160px; background-position: 70px 0; inset-block-start: -160px; opacity: .6; animation: weather-fall-far 11s linear infinite; }
+.weather-yagmur > span { background-image: url("/game/havaYagmur.png"); animation-duration: .75s; }
+.weather-yagmur > span + span { display: none; }
+.weather-yagmur { background: #1b244740; }
+.weather-bulut { background: #2a2f5230; }
+.weather-acik { background: radial-gradient(ellipse at 85% 0%, #ffd98a4d, transparent 60%); }
+.village-night ~ .weather-acik, .village-night > .weather-acik, .exile-scene .weather-acik { background: none; }
+@keyframes weather-fall { to { transform: translate3d(0, 256px, 0); } }
+@keyframes weather-fall-far { to { transform: translate3d(0, 160px, 0); } }
+.season-kis .scene-image { filter: saturate(.5) brightness(1.08); }
+.season-sonbahar .scene-image { filter: sepia(.3) saturate(.95); }
+.season-label { margin-left: 6px; color: var(--muted); font-size: 12px; font-weight: 600; }
+
+/* Ev boyası, kar, bahçe süsleri, tahtalanan kapı, pelerin. */
+.village-house-layer { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; object-fit: contain; object-position: 50% 100%; image-rendering: pixelated; pointer-events: none; transition: filter .8s ease; }
+.village-night .village-house:not(.dead) .village-house-layer { filter: brightness(.62) saturate(.8); }
+.village-house.dead .village-house-layer { filter: grayscale(.6) brightness(.55); }
+.village-ornament { position: absolute; z-index: 3; left: -20%; bottom: -5%; width: 38%; height: auto; image-rendering: pixelated; pointer-events: none; }
+.village-ornament.ornament-susKorkuluk { width: 30%; bottom: 0; }
+.village-door-lamp { position: absolute; z-index: 3; left: 88%; bottom: -5%; width: 15%; height: auto; image-rendering: pixelated; pointer-events: none; }
+.village-night .village-door-lamp { filter: drop-shadow(0 0 5px #f2c46dcc); }
+.village-night .village-ornament { filter: brightness(.65); }
+.season-kis .village-night .village-garden-img { filter: brightness(.55) saturate(1.3) hue-rotate(8deg); }
+.village-boards, .exile-boards { position: absolute; z-index: 3; left: 32%; bottom: 1%; width: 34%; height: auto; image-rendering: pixelated; pointer-events: none; }
+.character-cape { position: absolute; z-index: 0; left: 14%; right: 14%; top: 60%; bottom: 5%; clip-path: polygon(24% 0, 76% 0, 100% 92%, 84% 100%, 66% 93%, 50% 100%, 34% 93%, 16% 100%, 0 92%); box-shadow: inset 0 -4px #0006, inset 4px 0 #0003; }
+.avatar-full > .character-sprite, .full-body-character > .character-sprite { z-index: 1; }
+.full-body-character { position: relative; display: block; width: 100%; aspect-ratio: 2 / 3; }
+.full-body-character > .character-sprite { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+.village-dweller .character-cape { transition: opacity .7s ease .9s; }
+.village-house.is-inside .village-dweller .character-cape { opacity: 0; }
+
+/* Sürgün sahnesi */
+.exile-scene { position: fixed; z-index: 60; inset: 0; display: grid; place-content: end center; overflow: hidden; background: #0b0816; cursor: pointer; animation: exile-in .5s ease both; }
+.exile-stage { position: relative; width: max(100vw, 160dvh); height: max(62.5vw, 100dvh); overflow: hidden; }
+.exile-ground { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; }
+.exile-stage::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, #14102699, #5a2a4a33 45%, #14102688); pointer-events: none; }
+.exile-house { position: absolute; left: 9%; top: 32%; width: 14%; aspect-ratio: 3 / 4; }
+.exile-window { position: absolute; z-index: 2; inset: 38% 14% 18%; background: radial-gradient(ellipse at 50% 50%, #ffd27aee 0%, #f2c46d77 40%, transparent 74%); mix-blend-mode: screen; animation: exile-light-out .6s steps(3) 3.9s both; }
+.exile-boards { filter: brightness(1.45) drop-shadow(0 0 1px #0b0816) drop-shadow(0 1px 0 #0b0816); animation: exile-boards-in .3s steps(2) 4.2s both; }
+.exile-walker { position: absolute; z-index: 3; left: 20%; top: 45%; width: 8%; animation: exile-walk 4.4s linear .4s both; }
+.exile-walker-body { position: relative; display: block; animation: exile-step .45s steps(2) infinite; }
+.exile-lantern { position: absolute; z-index: 2; left: 78%; bottom: 6%; width: 17%; height: auto; image-rendering: pixelated; filter: drop-shadow(0 0 10px #f2c46d); }
+.exile-crowd { position: absolute; z-index: 4; left: 50%; bottom: 3%; display: flex; justify-content: center; width: min(94vw, 72%); transform: translateX(-50%); }
+.exile-crowd > span { flex: 0 1 max(58px, 7vw); min-width: 0; margin: 0 .4%; }
+.exile-crowd > span:nth-child(even) { transform: translateY(-14%); }
+.exile-stage > .weather { z-index: 5; }
+.exile-caption { position: absolute; z-index: 6; top: max(7dvh, env(safe-area-inset-top)); left: 50%; display: grid; gap: 6px; width: max-content; max-width: 92vw; transform: translateX(-50%); padding: 10px 18px; border: 2px solid var(--gold); background: #141026e6; text-align: center; }
+.exile-caption strong { font-family: var(--font-title); font-size: clamp(20px, 3.4vw, 34px); line-height: 1.15; }
+.exile-caption span { color: var(--gold); font-size: 17px; font-weight: 800; }
+.exile-caption span.is-open { animation: fx-pop .5s cubic-bezier(.2,1.4,.4,1) both; }
+.exile-skip { position: absolute; z-index: 7; right: max(14px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); }
+@keyframes exile-in { from { opacity: 0; } }
+@keyframes exile-walk { 80% { opacity: 1; } to { left: 88%; opacity: 0; } }
+@keyframes exile-step { 50% { transform: translateY(-3%) rotate(-1.5deg); } }
+@keyframes exile-light-out { to { opacity: 0; } }
+@keyframes exile-boards-in { from { opacity: 0; transform: translateY(-30%); } }
+@media (orientation: portrait) {
+  .exile-house { left: 37%; top: 38%; width: 11%; }
+  .exile-walker { left: 46%; top: 47%; width: 7%; animation-name: exile-walk-narrow; }
+}
+@keyframes exile-walk-narrow { 80% { opacity: 1; } to { left: 66%; opacity: 0; } }
+
+/* Lobi: ev düzenleyici ve oda ayarları */
+.house-editor-body { display: grid; gap: 10px; padding: 0 14px 14px; }
+.house-slot { display: grid; gap: 5px; }
+.house-options { display: flex; flex-wrap: wrap; gap: 6px; }
+.house-option { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 4px 10px; border: 2px solid var(--line); color: var(--ink); background: #0b0816aa; font-size: 14px; }
+.house-option.selected { border-color: var(--gold); color: var(--gold); }
+.house-option:disabled { opacity: .55; cursor: not-allowed; }
+.house-option small { color: var(--muted); font-size: 12px; }
+.house-swatch { width: 14px; height: 14px; border: 1px solid #0b0816; }
+.room-config { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; padding: 4px 14px 12px; }
+.room-config label { display: grid; gap: 4px; align-content: end; color: var(--muted); font-size: 13px; font-weight: 700; }
+.room-config .select { min-height: 40px; padding: 4px 8px; }
+
+.discussion-timer { margin: 10px 0; padding: 8px 12px; border-left: 3px solid var(--gold); background: #251d42; }
+.discussion-timer strong { color: var(--gold); font-variant-numeric: tabular-nums; }
+.discussion-timer.is-over { color: var(--gold); font-weight: 700; }
+.host-away { display: flex !important; }
+
+.room-menu-players { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.room-menu-players li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 6px; }
+.room-menu-players li > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-menu-players .button { width: auto; padding-inline: 8px; font-size: 13px; }
+
+.role-peek { display: grid; grid-template-columns: 170px minmax(0, 1fr); align-items: center; gap: 18px; width: min(520px, 100%); max-height: calc(100dvh - 24px); overflow: auto; padding: 18px; }
+.role-peek-text { display: grid; gap: 10px; }
+.role-peek-text p { margin: 0; }
+.seer-notes { margin: 0; padding-left: 18px; color: var(--gold); }
+.how-to { width: min(640px, 100%); max-height: calc(100dvh - 24px); overflow: auto; padding: 20px; }
+.how-to ol { display: grid; gap: 8px; margin: 12px 0 18px; padding-left: 22px; list-style: decimal; }
+.how-to dl { display: grid; gap: 8px; margin: 8px 0 18px; }
+.how-to dt { color: var(--gold); font-weight: 800; }
+.how-to dd { margin: 0; color: var(--muted); }
+.summary-title { margin: 16px 0 0; font-size: 17px; }
+.game-summary ol { display: grid; gap: 12px; margin: 0; padding: 4px 14px 14px; list-style: none; }
+.game-summary p { margin: 2px 0; }
+.game-summary ul { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 4px 0 0; padding: 0; list-style: none; color: var(--muted); font-size: 14px; }
+.progress-panel { margin-top: 20px; }
+.progress-bar { height: 12px; margin: 10px 0; border: 2px solid var(--line); background: #0b0816; }
+.progress-bar > span { display: block; height: 100%; background: var(--gold); }
+@media (max-width: 540px) {
+  .role-peek { grid-template-columns: 1fr; justify-items: center; text-align: center; }
+  .role-peek .seer-notes { text-align: left; }
+  .room-shell .brand strong { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .weather > span, .exile-walker-body { animation: none !important; }
+  .village-dweller .character-cape { transition: none; }
+}

@@ -136,7 +136,7 @@ test("UI completes the third-night harvest and the game-over vote", async ({ bro
     await page.getByRole("button", { name: "Geceyi bitir" }).click();
     await expect(page.getByRole("heading", { name: `${victim.name} gece elendi.` })).toBeVisible();
     await page.getByRole("button", { name: "Gündüz oylamasına geç" }).click();
-    await expect(page.getByRole("heading", { name: "Kimi köyden kovuyorsun?" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Kimi köyden sürüyorsun?" })).toBeVisible();
 
     await page.locator(".players-panel .player-card").filter({ hasText: finalVoteTarget.name }).click();
     await expect(page.locator(".vote-progress")).toHaveText("1/3 oy verildi");

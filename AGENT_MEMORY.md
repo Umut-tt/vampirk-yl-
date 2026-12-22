@@ -1,10 +1,3 @@
-# Proje Vizyonu ve Mimari (Projenin amacı, kullanılan teknolojiler)
+# Proje hafızası
 
-
-# Tamamlanan Özellikler (Biten modüller)
-
-
-# İyileştirilecek Noktalar ve Teknik Borçlar (Ajanın tespit ettiği eksikler)
-
-
-# Aktif Görev ve Kurallar (Kod standartları, klasör yapısı)
+Proje notları `beyin/` klasöründedir. Önce `beyin/README.md`, sonra `beyin/yapilacaklar.md` okunmalı.

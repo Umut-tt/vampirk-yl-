@@ -3,7 +3,7 @@
 import { FormEvent, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { ExtraRole, MiniGameMode, PlayerView, Reward, RoomView } from "@/lib/game";
 import type { AvatarConfig } from "@/lib/player-avatars";
-import { DEFAULT_AVATAR_CONFIG, PLAYER_AVATARS } from "@/lib/player-avatars";
+import { DEFAULT_AVATAR_CONFIG, PLAYER_AVATARS, PLAYER_AVATAR_NAMES, type PlayerAvatarId } from "@/lib/player-avatars";
 import { FARM_PLOT_POINTS } from "@/lib/farm-config";
 import { validatePlayerName } from "@/lib/player-name";
 import { DEFAULT_VILLAGE_NAME } from "@/lib/game-constants";
@@ -15,9 +15,20 @@ import { NarratorAudioManager } from "@/lib/narrator-audio";
 import type { NarratorCue } from "@/lib/narrator-assets";
 import { CropGrow } from "@/components/CropGrow";
 import { DayNightScene, type Scene } from "@/components/DayNightScene";
+import { ExileScene } from "@/components/ExileScene";
 import { FlipCard } from "@/components/FlipCard";
+import { GameSummary, RewardLine } from "@/components/GameSummary";
+import { HouseEditor, HouseLayers, HouseOrnaments } from "@/components/HouseDecor";
+import { HowToPlay } from "@/components/HowToPlay";
+import { ProgressPanel } from "@/components/ProgressPanel";
+import { RolePeek } from "@/components/RolePeek";
+import { WeatherLayer } from "@/components/WeatherLayer";
 import { PixelImg } from "@/components/PixelImg";
 import { sfx } from "@/lib/sfx";
+import type { HouseConfig } from "@/lib/house-cosmetics";
+import { readHousePreference, readProgress, recordGame, saveHousePreference, type GameReward } from "@/lib/progress";
+import { groundArt, seasonFor } from "@/lib/season";
+import { useWakeLock } from "@/lib/use-wake-lock";
 import { asset } from "@/lib/game-assets";
 import { villageLayout, type VillageSlot } from "@/lib/village-layout";
 import { addBots, forgetBots, loadBots, stepBots, TEST_BOTS_ENABLED, type TestBot } from "@/lib/test-bots";
@@ -55,7 +66,7 @@ function saveAvatarPreference(avatar: string, avatarConfig: AvatarConfig) {
 
 const EXTRA_ROLES: { id: ExtraRole; name: string; summary: string }[] = [
   { id: "SEER", name: "Gözcü", summary: "Gecede en fazla bir kişiye bakar; toplam hakkı oyuncu sayısına göre artar." },
-  { id: "JESTER", name: "Soytarı", summary: "Gündüz oylamasında asılırsa tek başına kazanır." },
+  { id: "JESTER", name: "Soytarı", summary: "Gündüz oylamasında sürgün edilirse tek başına kazanır." },
   { id: "HUNTER", name: "Avcı", summary: "Elendiğinde seçtiğin bir oyuncuyu da yanında götürür." },
   { id: "WITCH", name: "Cadı", summary: "Oyun boyunca bir koruma iksiri ve bir zehir hakkı vardır." },
   { id: "MAYOR", name: "Muhtar", summary: "Gündüz oylamasındaki oyu iki sayılır." },
@@ -111,7 +122,7 @@ function PlayerCard({
   voteTarget?: boolean;
   voteSelected?: boolean;
   /** Köy görünümünde evin yeri ve karakterin nerede durduğu. */
-  village?: { slot: VillageSlot; gathering: boolean; inside: boolean; crows?: number; bloodTrail?: boolean };
+  village?: { slot: VillageSlot; gathering: boolean; inside: boolean; snow: boolean; crows?: number; bloodTrail?: boolean };
   onClick?: () => void;
 }) {
   // Telefonda kısa veya hafif kayan bir dokunuş da seçim sayılır: seçim parmak kalkınca yapılır,
@@ -146,10 +157,12 @@ function PlayerCard({
       {village ? <>
         <span className="village-garden" aria-hidden="true">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={asset(GARDEN_ART[player.garden ?? "bare"])} alt="" className="village-garden-img" draggable={false} />
+          <img src={asset(`${GARDEN_ART[player.garden ?? "bare"]}${village.snow ? "Kar" : ""}`)} alt="" className="village-garden-img" draggable={false} />
         </span>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={asset(village.slot.variant)} alt="" className="village-house-img" draggable={false} />
+        <HouseLayers variant={village.slot.variant} house={player.cosmetics.house} snow={village.snow} />
+        <HouseOrnaments house={player.cosmetics.house} />
         <span className="village-window-glow" aria-hidden="true" />
         {/* Gece öldürülenin kapısından sızan kan ve uzaklaşan ayak izleri (gün boyu kalır). */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -162,8 +175,12 @@ function PlayerCard({
           ))}
           {(village.crows ?? 0) > 3 && <span className="village-crow-count">×{village.crows}</span>}
         </span>}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        {!player.alive && <img src={asset("mezarTasi")} alt="" className="village-grave" draggable={false} />}
+        {!player.alive && (player.exit === "exiled" || player.exit === "left"
+          // Sürgün edilen ya da ayrılan oyuncu ölmedi: mezar yerine kapısı tahtalanır.
+          // eslint-disable-next-line @next/next/no-img-element
+          ? <img src={asset("tahta")} alt="" className="village-boards" draggable={false} />
+          // eslint-disable-next-line @next/next/no-img-element
+          : <img src={asset("mezarTasi")} alt="" className="village-grave" draggable={false} />)}
         {/* Evin sahibi: karakterler meydandayken ya da oyuncu öldüğünde evin önünde adı yazar. */}
         {(village.gathering || !player.alive) && <span className="village-plate" aria-hidden="true">{player.name}</span>}
         <span className="village-dweller" style={villageDwellerStyle(village.slot, village.gathering)}>
@@ -559,6 +576,7 @@ function Home({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [mockAdOpen, setMockAdOpen] = useState(false);
+  const [howToOpen, setHowToOpen] = useState(false);
   const nameValidation = validatePlayerName(name);
 
   useEffect(() => {
@@ -588,8 +606,9 @@ function Home({
           extraRoles,
           avatar: avatarPreference.avatar,
           avatarConfig: avatarPreference.avatarConfig,
+          house: readHousePreference(),
         })
-        : await httpGameService.joinRoom(code, nameValidation.value, avatarPreference.avatar, avatarPreference.avatarConfig);
+        : await httpGameService.joinRoom(code, nameValidation.value, avatarPreference.avatar, avatarPreference.avatarConfig, readHousePreference());
       const session = { code: result.room.code, token: result.token };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(session));
       onEnter(session, result.room);
@@ -606,7 +625,7 @@ function Home({
         <div className="brand"><span className="brand-mark">✦</span><strong>Vampir Köylü</strong></div>
         <div className="home-header-actions">
           <SoundToggle muted={muted} onToggle={onToggleMute} />
-          <span className="top-label">Masa başı · gece nöbeti</span>
+          <button className="button button-secondary button-small" type="button" onClick={() => setHowToOpen(true)}>Nasıl oynanır?</button>
         </div>
       </header>
       <div className="main-wrap">
@@ -680,8 +699,10 @@ function Home({
             <div className="join-box"><span className="mini-label">Gizlilik</span><p className="note">Roller ve gece seçimleri sunucuda tutulur. Diğer oyuncular yalnızca oyun fazı sonuçlandığında gerekli bilgileri görür.</p></div>
           </section>
         </div>
-        <p className="footer-note">MVP · Gece süresi 30 sn · Aynı odadaki cihazlar eşitlenir · Ses tercihi bu cihazda saklanır</p>
+        <ProgressPanel />
+        <p className="footer-note">Aynı masada, herkes kendi telefonunda · Aynı odadaki cihazlar eşitlenir</p>
       </div>
+      {howToOpen && <HowToPlay onClose={() => setHowToOpen(false)} />}
       {mockAdOpen && <div className="modal-backdrop" role="presentation" onClick={(event) => {
         if (event.target === event.currentTarget) setMockAdOpen(false);
       }}>
@@ -714,7 +735,7 @@ function RoomScreen({
   session: SavedSession;
   room: RoomView;
   setRoom: (room: RoomView) => void;
-  leave: () => void;
+  leave: (reason?: string) => void;
   muted: boolean;
   onToggleMute: () => void;
 }) {
@@ -733,10 +754,49 @@ function RoomScreen({
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
   const [cardHeld, setCardHeld] = useState(false);
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const [confirmKick, setConfirmKick] = useState<string | null>(null);
+  const [howToOpen, setHowToOpen] = useState(false);
+  const [rolePeekOpen, setRolePeekOpen] = useState(false);
+  const [season] = useState(() => seasonFor(new Date()));
+  const [progress, setProgress] = useState(readProgress);
+  const [reward, setReward] = useState<GameReward | null>(null);
+  useWakeLock();
   const inviteUrl = typeof window !== "undefined" ? `${window.location.origin}/?room=${room.code}` : "";
   const alivePlayers = room.players.filter((player) => player.alive);
   const me = room.me;
   const previousPhase = useRef(room.phase);
+
+  // Yeni sürgün: sahne yalnızca bu cihaz sürgünü canlı gördüyse oynar (sayfa yenilenince tekrar oynamaz).
+  const [exileId, setExileId] = useState<string | null>(null);
+  const knownExiles = useRef(new Set(room.players.filter((player) => player.exit === "exiled").map((player) => player.id)));
+  useEffect(() => {
+    const exiled = room.players.filter((player) => player.exit === "exiled").map((player) => player.id);
+    const fresh = exiled.find((id) => !knownExiles.current.has(id));
+    knownExiles.current = new Set(exiled);
+    if (fresh) setExileId(fresh);
+    else if (!exiled.length) setExileId(null);
+  }, [room.players]);
+
+  // Biten oyun bir kez sayılır; yeni oyunda ödül satırı silinir.
+  useEffect(() => {
+    if (room.phase !== "GAME_OVER") {
+      setReward(null);
+      return;
+    }
+    const earned = recordGame(room);
+    if (earned) {
+      setReward(earned);
+      setProgress(readProgress());
+    }
+  }, [room]);
+
+  // Geri sayım sunucu saatine göre: telefonun saati ileri ya da geri olsa da süre doğru görünür.
+  const [clockOffset, setClockOffset] = useState(() => room.serverNow - Date.now());
+  useEffect(() => {
+    const offset = room.serverNow - Date.now();
+    setClockOffset((current) => Math.abs(current - offset) > 1500 ? offset : current);
+  }, [room]);
 
   useEffect(() => {
     if (previousPhase.current === room.phase) return;
@@ -746,6 +806,9 @@ function RoomScreen({
     setRetryAction(null);
     setMenuOpen(false);
     setConfirmClose(false);
+    setConfirmLeave(false);
+    setConfirmKick(null);
+    setRolePeekOpen(false);
     setCardHeld(false);
     if (room.phase === "LOBBY") {
       setRoleViewed(false);
@@ -809,6 +872,10 @@ function RoomScreen({
       const next = await httpGameService.readRoom(room.code, session.token);
       if (mutationGen.current === startedGen) setRoom(next);
     } catch (cause) {
+      if (cause instanceof GameServiceError && /^(Oda bulunamadı|Oyuncu oturumu bulunamadı)/.test(cause.message)) {
+        leave("Bu odada artık değilsin: oda kapandı ya da kurucu seni çıkardı.");
+        return;
+      }
       if (mutationGen.current === startedGen) {
         setError(cause instanceof Error ? cause.message : "Oda bağlantısı kesildi.");
         setErrorPhase(room.phase);
@@ -816,7 +883,7 @@ function RoomScreen({
     } finally {
       refreshInFlight.current = false;
     }
-  }, [room.code, room.phase, session.token, setRoom]);
+  }, [leave, room.code, room.phase, session.token, setRoom]);
 
   useEffect(() => {
     const interval = window.setInterval(() => { void refresh(); }, realtimeConnected ? 12000 : 1100);
@@ -905,6 +972,27 @@ function RoomScreen({
     }
   }
 
+  async function updateHouse(house: HouseConfig) {
+    if (await act("set-house", JSON.stringify(house))) saveHousePreference(house);
+  }
+
+  async function leaveRoom() {
+    // Odadaki son kişi lobiden çıkıyorsa oda da kapanır.
+    if (room.isHost && room.phase === "LOBBY" && room.players.length === 1) return closeRoom();
+    try {
+      await httpGameService.act(room.code, session.token, "leave");
+      forgetBots(room.code);
+      leave();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Odadan ayrılınamadı.");
+      setErrorPhase(room.phase);
+    }
+  }
+
+  function configure(change: Partial<RoomView["settings"]>) {
+    void act("configure-room", JSON.stringify(change));
+  }
+
   async function closeRoom() {
     setError("");
     setErrorPhase(null);
@@ -929,7 +1017,7 @@ function RoomScreen({
     }
   }
 
-  const timeLeft = room.deadline ? Math.max(0, Math.ceil((room.deadline - now) / 1000)) : 0;
+  const timeLeft = room.deadline ? Math.max(0, Math.ceil((room.deadline - now - clockOffset) / 1000)) : 0;
   const nightElapsedSeconds = room.phase === "NIGHT" ? room.settings.nightSeconds - timeLeft : 0;
   const miniGameStart = Math.min(5, room.settings.nightSeconds);
   const miniGameEnd = Math.min(room.settings.nightSeconds, miniGameStart + 1.6 + 13 + 0.4);
@@ -1009,13 +1097,14 @@ function RoomScreen({
     }
   }
 
+  const exiledPlayer = room.players.find((player) => player.id === exileId);
   const winnerName = room.winner === "VILLAGERS" ? "Köylüler kazandı"
     : room.winner === "VAMPIRES" ? "Vampirler kazandı"
       : room.winner === "JESTER" ? "Soytarı tek başına kazandı" : "";
 
   function phaseContent() {
     if (room.phase === "LOBBY") {
-      const needed = Math.max(4, room.settings.vampireCount + room.settings.doctorCount + room.settings.extraRoles.length + 1);
+      const needed = Math.max(4, room.settings.vampireCount + room.settings.doctorCount + room.settings.extraRoles.length + 1, room.settings.vampireCount * 2 + 1);
       const allCharactersLocked = room.players.every((player) => player.avatarLocked);
       return <div className="lobby-setup-grid">
         <span className="eyebrow">Oyun öncesi · {room.players.length}/{needed} oyuncu gerekli</span>
@@ -1027,6 +1116,8 @@ function RoomScreen({
           <span className="vote-pill">{room.settings.doctorCount} doktor</span>
           {room.settings.extraRoles.map((role) => <span className="vote-pill" key={role}>{ROLE_NAMES[role]}</span>)}
           <span className="vote-pill">{room.settings.reward === "garlic" ? "Sarımsak ödülü" : "Ek oy ödülü"}</span>
+          <span className="vote-pill">Gece {room.settings.nightSeconds} sn</span>
+          {room.settings.discussionSeconds > 0 && <span className="vote-pill">Tartışma {room.settings.discussionSeconds / 60} dk</span>}
         </div>
         <section className="lobby-character-panel">
           <div className="lobby-character-heading">
@@ -1048,7 +1139,7 @@ function RoomScreen({
           {me.avatarLocked
             ? <div className="avatar-preview-row">
                 <PlayerAvatar player={me} />
-                <div><strong>{me.name}</strong><span>{PLAYER_AVATARS.includes(me.cosmetics.avatar as typeof PLAYER_AVATARS[number]) ? me.cosmetics.avatar.replace("villager-", "Köylü ") : "Köylü"}</span></div>
+                <div><strong>{me.name}</strong><span>{PLAYER_AVATAR_NAMES[me.cosmetics.avatar as PlayerAvatarId] ?? "Köylü"}</span></div>
               </div>
             : <AvatarPreview avatar={me.cosmetics.avatar} name={me.name} />}
           <div className="game-actions avatar-lock-actions">
@@ -1058,8 +1149,17 @@ function RoomScreen({
           </div>
           <p className="note">{me.avatarLocked ? "Karakterin kilitlendi. Oyun başlamadan önce kilidi açıp değiştirebilirsin." : "Seçimin henüz ayrılmadı; başka biri aynı karakteri kilitlemeden seçimini onayla."}</p>
         </section>
+        <HouseEditor house={me.cosmetics.house} progress={progress} onChange={(house) => { void updateHouse(house); }} />
         {room.isHost && <details className="room-settings">
-          <summary>Oda ayarları<span>{room.settings.extraRoles.length ? `${room.settings.extraRoles.length} ekstra rol` : "Ekstra roller"}</span></summary>
+          <summary>Oda ayarları<span>{room.settings.extraRoles.length ? `${room.settings.extraRoles.length} ekstra rol` : "Roller ve süreler"}</span></summary>
+          <div className="room-config">
+            <label>Vampir<select className="select" value={room.settings.vampireCount} onChange={(event) => configure({ vampireCount: Number(event.target.value) })}>{[1, 2, 3, 4].map((count) => <option key={count}>{count}</option>)}</select></label>
+            <label>Doktor<select className="select" value={room.settings.doctorCount} onChange={(event) => configure({ doctorCount: Number(event.target.value) })}>{[0, 1, 2].map((count) => <option key={count}>{count}</option>)}</select></label>
+            <label>Gece süresi<select className="select" value={room.settings.nightSeconds} onChange={(event) => configure({ nightSeconds: Number(event.target.value) })}>{[30, 45, 60].map((seconds) => <option key={seconds} value={seconds}>{seconds} saniye</option>)}</select></label>
+            <label>Tartışma süresi<select className="select" value={room.settings.discussionSeconds} onChange={(event) => configure({ discussionSeconds: Number(event.target.value) })}><option value={0}>Süresiz</option>{[120, 180, 300].map((seconds) => <option key={seconds} value={seconds}>{seconds / 60} dakika</option>)}</select></label>
+            <label>Roller ne zaman açılsın?<select className="select" value={room.settings.revealRoles} onChange={(event) => configure({ revealRoles: event.target.value as RoomView["settings"]["revealRoles"] })}><option value="exile">Sürgün edilince</option><option value="all">Her ölümde</option><option value="none">Oyun sonunda</option></select></label>
+            <label>Hasat ödülü<select className="select" value={room.settings.reward} onChange={(event) => configure({ reward: event.target.value as Reward })}><option value="garlic">Sarımsak</option><option value="vote_weight">Ek oy</option></select></label>
+          </div>
           <div className="extra-roles-panel">
           <div className="extra-roles-heading">
             <div><span className="field-label">Ekstra roller</span><p className="note">Pro veya tek oyunluk ödüllü reklam ile açılır · Rol başına bir oyuncu.</p></div>
@@ -1130,11 +1230,16 @@ function RoomScreen({
         <p className="note">Tüm oyuncular hazır olduğunda gece otomatik başlar. Kurucu beklemeden ilerletebilir.</p>
       </>;
     }
+    const outText = me.exit === "exiled" ? "Sürgün edildin" : me.exit === "left" ? "Oyundan çıktın" : "Öldün";
+    const nameOf = (id: string) => room.players.find((player) => player.id === id)?.name ?? "?";
+    const hunterLines = (ids: string[]) => room.hunterShots.filter((shot) => ids.includes(shot.hunterId)).map((shot) => (
+      <div className="result-box" key={shot.hunterId}>Avcı {nameOf(shot.hunterId)}, {nameOf(shot.targetId)} oyuncusunu yanında götürdü.</div>
+    ));
     if (room.phase === "NIGHT") {
       if (!me.alive) {
         return <>
           <span className="eyebrow">Gece {room.night} · izleyici</span>
-          <h2>Öldün. Gece sürüyor.</h2>
+          <h2>{outText}. Gece sürüyor.</h2>
           <p>İzleyebilirsin; kurucu geceyi bitirince ekranın yeni faza otomatik geçer.</p>
         </>;
       }
@@ -1143,10 +1248,10 @@ function RoomScreen({
       return <>
         <span className="eyebrow">Gece {room.night} · herkesin ekranı aynı</span>
         <h2>{miniGameTitle} <span className="timer">· 00:{String(timeLeft).padStart(2, "0")}</span></h2>
-        <p>Bu geceki mini oyun tarlanın üzerinde görünür; ekim, kunduz nöbeti ve hasat görevleri gecelere göre sırayla değişir. Gece seçimin varsa sağdaki kartlardan yap, işaretler yalnızca sana görünür.</p>
+        <p>Bu geceki mini oyun tarlanın üzerinde görünür; ekim, kunduz nöbeti ve hasat görevleri gecelere göre sırayla değişir. Gece seçimin varsa köydeki evlerden yap, işaretler yalnızca sana görünür.</p>
         {hasNightAction && <div className="action-hint">{currentTarget
-          ? "Seçimin kaydedildi. Kartında işaretli; başka hedefe dokunarak değiştirebilirsin."
-          : "Gece seçimini sağdaki kartlardan yap."}</div>}
+          ? "Seçimin kaydedildi. Evi işaretli; başka eve dokunarak değiştirebilirsin."
+          : "Gece seçimini köydeki evlerden yap."}</div>}
         {me.role === "WITCH" && <div className="witch-actions">
           <span className="field-label">Cadı hakları · her biri oyunda 1 kez</span>
           <div className="game-actions">
@@ -1154,8 +1259,9 @@ function RoomScreen({
             <button className={`button button-small${witchMode === "poison" ? "" : " button-secondary"}`} disabled={me.witchPoisonUsed} onClick={() => setWitchMode("poison")}>Zehirle {me.witchPoisonUsed ? "✓" : ""}</button>
           </div>
           <p className="note">{witchMode === "heal" ? "Yaşayan bir oyuncuyu seç: vampirler bu gece ona saldırırsa ölmez. Saldırı olmasa da iksir harcanır; ölüler diriltilemez." : "Yaşayan bir oyuncuyu zehirle. Gece sonunda hedef elenir."}</p>
+          {(witchMode === "heal" ? room.witchHealTarget : room.witchPoisonTarget) && <button className="button button-secondary button-small" type="button" onClick={() => void act("witch-cancel", witchMode)}>Seçimi geri al</button>}
         </div>}
-        {me.role === "VAMPIRE" && <div className="note">Vampir takım arkadaşların sağ panelde işaretli görünür. İşaretler yalnızca vampirlere açıktır.</div>}
+        {me.role === "VAMPIRE" && <div className="note">Vampir takım arkadaşların köyde işaretli görünür. İşaretler yalnızca vampirlere açıktır.</div>}
         {me.garlic > 0 && <div className="garlic-inventory"><GarlicArtwork shield />Envanterinde {me.garlic} sarımsak var; saldırı hedefi olursan otomatik tüketilir.</div>}
         {room.isHost && <div className="room-actions" style={{ padding: "14px 0 0", border: 0 }}><button className="button button-secondary button-small" onClick={() => void act("end-night")}>Geceyi bitir</button></div>}
       </>;
@@ -1165,16 +1271,24 @@ function RoomScreen({
         <span className="eyebrow">Elenme sonrası · son hamle</span>
         <h2>{room.isMyHunterChoice ? "Bir kişiyi daha yanında götür." : "Avcı son seçimini yapıyor."}</h2>
         <p>{room.isMyHunterChoice ? "Yaşayan oyunculardan birini seç. Seçim yapıldığında elenme çözülür." : "Oyun, Avcının son hamlesinden sonra devam edecek."}</p>
-        {room.isMyHunterChoice && <div className="action-hint">Hedef oyuncunun kartına dokun.</div>}
+        {room.isMyHunterChoice && <div className="action-hint">Hedef oyuncunun evine dokun.</div>}
+        {room.isMyHunterChoice
+          ? <button className="button button-secondary button-small" type="button" onClick={() => void act("hunter-pass")}>Kimseyi götürme</button>
+          : room.isHost && <button className="button button-secondary button-small" type="button" onClick={() => void act("hunter-pass")}>Avcıyı beklemeden devam et</button>}
       </>;
     }
     if (room.phase === "DAY_RESULT") {
+      const discussion = room.settings.discussionSeconds > 0 && room.deadline !== null && !room.winner && <div className={`discussion-timer${timeLeft === 0 ? " is-over" : ""}`} role="timer">
+        {timeLeft > 0 ? <>Tartışma süresi <strong>{Math.floor(timeLeft / 60)}:{String(timeLeft % 60).padStart(2, "0")}</strong></> : "Tartışma süresi doldu. Oylamaya geçebilirsiniz."}
+      </div>;
       if (!me.alive) {
         const killed = room.nightResult?.killedPlayerIds.map((id) => room.players.find((player) => player.id === id)?.name).filter(Boolean) ?? [];
         return <>
           <span className="eyebrow">Gece {room.night} sonucu · izleyici</span>
-          <h2>Öldün. Kurucu oylamayı başlatacak.</h2>
+          <h2>{outText}. Kurucu oylamayı başlatacak.</h2>
           <p>{killed.length ? `${killed.join(", ")} gece elendi. ` : "Bu gece kimse elenmedi. "}Gün doğdu; oy kullanamazsın ama masayı izleyebilirsin.</p>
+          {hunterLines(room.nightResult?.killedPlayerIds ?? [])}
+          {discussion}
           {room.isHost && !room.winner && <div className="room-actions" style={{ padding: "14px 0 0", border: 0 }}><button className="button button-small" onClick={() => void act("start-vote")}>Gündüz oylamasına geç</button></div>}
         </>;
       }
@@ -1187,6 +1301,8 @@ function RoomScreen({
           : `${room.farm.protected} korunan ekinden ${room.farm.harvested} tanesini topladın.`;
       return <>
         <span className="eyebrow">Gece {room.night} sonucu</span><h2>{killed.length ? `${killed.join(", ")} gece elendi.` : "Bu gece kimse ölmedi."}</h2>
+        {discussion}
+        {hunterLines(room.nightResult?.killedPlayerIds ?? [])}
         <div className="result-box">{farmSummary}</div>
         {room.nightResult?.saved && <div className="result-box fx-glow">Doktorun koruması saldırıyı engelledi.</div>}
         {room.nightResult?.witchSaved && <div className="result-box fx-glow">Cadının iksiri saldırıyı engelledi.</div>}
@@ -1202,11 +1318,13 @@ function RoomScreen({
       const votedFor = room.myVoteTarget && room.players.find((player) => player.id === room.myVoteTarget);
       const noVotes = result && Object.keys(result.counts).length === 0;
       return <>
-        <span className="eyebrow">Gündüz · {alivePlayers.length} oyuncu</span><h2>{result ? (eliminated ? `${eliminated.name} köyden kovuldu.` : noVotes ? "Oy kullanılmadı; kimse elenmedi." : "En yüksek oy eşit; kimse elenmedi.") : "Kimi köyden kovuyorsun?"}</h2>
-        <p>{result ? "Oylar açıklandı. Kurucu yeni geceyi başlatabilir." : !me.alive ? "Öldün, izleyebilirsin. Oy veremezsin." : room.hasVoted && votedFor ? <>Oyunu verdin: <strong>{votedFor.name}</strong>. Başka karta dokunarak değiştirebilirsin.</> : "Yandaki yaşayan oyunculardan birine dokunarak oyunu ver."}</p>
+        <span className="eyebrow">Gündüz · {alivePlayers.length} oyuncu</span><h2>{result ? (eliminated ? `${eliminated.name} köyden sürgün edildi.` : noVotes ? "Oy kullanılmadı; kimse elenmedi." : "En yüksek oy eşit; kimse elenmedi.") : "Kimi köyden sürüyorsun?"}</h2>
+        <p>{result ? "Oylar açıklandı. Kurucu yeni geceyi başlatabilir." : !me.alive ? `${outText}, izleyebilirsin. Oy veremezsin.` : room.hasAbstained ? "Çekimser kaldın. Bir eve dokunarak oy verebilirsin." : room.hasVoted && votedFor ? <>Oyunu verdin: <strong>{votedFor.name}</strong>. Başka eve dokunarak değiştirebilirsin.</> : "Köyde yaşayan birine dokunarak oyunu ver ya da çekimser kal."}</p>
         <div className="vote-progress" role="status">{Math.min(room.voteCount, alivePlayers.length)}/{alivePlayers.length} oy verildi</div>
+        {!result && me.alive && !room.hasAbstained && <button className="button button-secondary button-small" type="button" onClick={() => void act("abstain")}>Çekimser kal</button>}
+        {result?.eliminatedPlayerId && hunterLines([result.eliminatedPlayerId])}
         {me.role === "MAYOR" && <div className="action-hint">Muhtar olarak oyun iki oy ağırlığında; rozetin yalnızca kendi ekranında görünür.</div>}
-        {result && <><div className="vote-results-label">Oy dağılımı</div><div className="vote-list">{Object.entries(result.counts).map(([id, count]) => <span className="vote-pill" key={id}>{room.players.find((player) => player.id === id)?.name}: {count}</span>)}</div><p className="note">Gösterilen oy sayıları varsa Muhtarın çift oyunu ve ek oy ödülünü içerir.</p></>}
+        {result && <><div className="vote-results-label">Oy dağılımı</div><div className="vote-list">{Object.entries(result.counts).map(([id, count]) => <span className="vote-pill" key={id}>{room.players.find((player) => player.id === id)?.name}: {count}</span>)}{Boolean(result.abstained) && <span className="vote-pill">Çekimser: {result.abstained}</span>}</div><p className="note">Gösterilen oy sayıları varsa Muhtarın çift oyunu ve ek oy ödülünü içerir.</p></>}
         {result && room.winner && <div className="result-box">{winnerName}</div>}
         {result && room.isHost && !room.winner && <div className="room-actions" style={{ padding: "14px 0 0", border: 0 }}><button className="button button-small" onClick={() => void act("next-night")}>Gece {room.night + 1}&apos;e geç</button></div>}
         {!result && room.isHost && <div className="room-actions" style={{ padding: "14px 0 0", border: 0 }}><button className="button button-secondary button-small" onClick={() => void act("finish-vote")}>Oylamayı bitir</button></div>}
@@ -1216,13 +1334,14 @@ function RoomScreen({
       <span className="eyebrow">Oyun bitti</span><h2>{winnerName}</h2>
       <div className="game-over-art fx-pop"><PixelImg name={room.winner === "VAMPIRES" ? "kartVampir" : room.winner === "JESTER" ? "kartSoytari" : "kartKoylu"} scale={1} alt="Kazanan tarafın rol kartı" /></div>
       <p>Roller açığa çıktı. Aynı odada yeni bir oyun başlatabilirsiniz.</p>
-      <div className="vote-list">{room.players.map((player) => <span className="vote-pill" key={player.id}>{player.name}: {player.role ? ROLE_NAMES[player.role] : "?"}</span>)}</div>
+      {reward && <RewardLine reward={reward} />}
+      <GameSummary room={room} />
       {room.isHost
         ? <div className="game-over-actions">
             <button className="button" disabled={playAgainBusy} onClick={() => void act("play-again")}>
               {playAgainBusy ? "Yeni oyun hazırlanıyor…" : "Yeni oyun (aynı oda)"}
             </button>
-            <button className="button button-secondary" onClick={leave}>Odadan ayrıl</button>
+            <button className="button button-secondary" onClick={() => void leaveRoom()}>Odadan ayrıl</button>
           </div>
         : <div className="action-hint">Kurucu yeni oyunu başlatabilir.</div>}
     </>;
@@ -1230,7 +1349,7 @@ function RoomScreen({
 
   return (
     <main
-      className={`app-shell room-shell phase-${room.phase.toLowerCase().replace("_", "-")}${miniGameSceneActive ? " night-minigame-active" : ""}`}
+      className={`app-shell room-shell phase-${room.phase.toLowerCase().replace("_", "-")}${miniGameSceneActive ? " night-minigame-active" : ""} season-${season.season}`}
       data-rail-cols={railCols}
       data-village={villageMode ? "on" : undefined}
       style={{ "--rail-cols": railCols, "--rail-rows": Math.ceil(room.players.length / railCols) } as React.CSSProperties}
@@ -1244,6 +1363,7 @@ function RoomScreen({
           if (readyScene === "field") setFieldSceneReadyAt(Date.now());
         }}
       >
+        <WeatherLayer weather={season.weather} />
         {!villageMode && (scene !== "field" || !me.alive) && <VillageCharacters players={room.players} resting={restingVillage} />}
         {miniGameActive && me.alive && <FieldGame
           key={`${room.night}-${room.farm.mode}`}
@@ -1264,6 +1384,7 @@ function RoomScreen({
         <div className="brand"><span className="brand-mark">✦</span><strong>Vampir Köylü</strong></div>
         <div className="topbar-room-actions">
           <span className="room-code-chip" aria-label={`Oda kodu ${room.code}`}><small>Oda</small><span className="room-code">{room.code}</span></span>
+          {me.role && room.phase !== "LOBBY" && room.phase !== "ROLE_REVEAL" && room.phase !== "GAME_OVER" && <button className="button button-secondary button-small role-peek-toggle" type="button" onClick={() => { setMenuOpen(false); setRolePeekOpen(true); }}>Rolüm</button>}
           <button
             className="button button-secondary button-small menu-toggle"
             type="button"
@@ -1275,7 +1396,7 @@ function RoomScreen({
             {menuOpen ? "Kapat" : "Menü"}
           </button>
         </div>
-        {menuOpen && <div className="room-menu-backdrop" role="presentation" onClick={() => { setMenuOpen(false); setConfirmClose(false); }} />}
+        {menuOpen && <div className="room-menu-backdrop" role="presentation" onClick={() => { setMenuOpen(false); setConfirmClose(false); setConfirmLeave(false); }} />}
         <div id="room-menu" className={`room-menu panel${menuOpen ? " open" : ""}`} hidden={!menuOpen} onKeyDown={(event) => { if (event.key === "Escape") setMenuOpen(false); }}>
           <span className="room-menu-label">Davet</span>
           <button className="button button-secondary button-small topbar-invite" type="button" onClick={() => void share()}>
@@ -1284,13 +1405,34 @@ function RoomScreen({
           <span className="room-menu-label">Ses</span>
           <SoundToggle muted={muted} onToggle={onToggleMute} />
           <NarratorControl room={room} />
+          <span className="room-menu-label">Yardım</span>
+          <button className="button button-secondary button-small" type="button" onClick={() => { setHowToOpen(true); setMenuOpen(false); }}>Nasıl oynanır?</button>
+          {room.isHost && room.players.length > 1 && <>
+            <span className="room-menu-label">Oyuncuları yönet</span>
+            <ul className="room-menu-players">{room.players.filter((player) => player.id !== me.id && player.exit !== "left").map((player) => <li key={player.id}>
+              <span>{player.name}</span>
+              <button className="button button-secondary button-small" type="button" aria-label={`${player.name} kurucu olsun`} onClick={() => void act("transfer-host", player.id)}>Kurucu yap</button>
+              {confirmKick === player.id
+                ? <button className="button button-small button-danger" type="button" aria-label={`${player.name} çıkarılsın, eminim`} onClick={() => { setConfirmKick(null); void act("kick", player.id); }}>Emin misin?</button>
+                : <button className="button button-secondary button-small" type="button" aria-label={`${player.name} çıkarılsın`} onClick={() => setConfirmKick(player.id)}>Çıkar</button>}
+            </li>)}</ul>
+          </>}
           <span className="room-menu-label">Oda</span>
-          <button className="button button-secondary button-small" type="button" onClick={leave}>Odadan ayrıl</button>
+          {confirmLeave
+            ? <button className="button button-small button-danger" type="button" onClick={() => void leaveRoom()}>Evet, oyundan çık</button>
+            : <button className="button button-secondary button-small" type="button" onClick={() => {
+                if (me.alive && room.phase !== "LOBBY" && room.phase !== "GAME_OVER") setConfirmLeave(true);
+                else void leaveRoom();
+              }}>Odadan ayrıl</button>}
           {room.isHost && (confirmClose
             ? <button className="button button-small button-danger" type="button" onClick={() => void closeRoom()}>Evet, odayı herkes için kapat</button>
             : <button className="button button-secondary button-small" type="button" onClick={() => setConfirmClose(true)}>Odayı kapat…</button>)}
         </div>
       </header>
+      {room.hostAway && !room.isHost && <div className="rotate-hint host-away" role="status">
+        <span>Kurucunun bağlantısı koptu. Oyunu sen yönetebilirsin.</span>
+        <button type="button" onClick={() => void act("claim-host")}>Yönetimi devral</button>
+      </div>}
       {room.phase !== "LOBBY" && !rotateHintClosed && <div className="rotate-hint" role="status">
         <span>Oyun yatayda daha rahat: telefonu yan çevir.</span>
         <button type="button" aria-label="İpucunu kapat" onClick={() => setRotateHintClosed(true)}>Tamam</button>
@@ -1307,7 +1449,7 @@ function RoomScreen({
             </section>
           </div>
           <aside className="players-panel panel">
-            <div className="players-panel-title"><span>Köy sakinleri</span><span>{alivePlayers.length}/{room.players.length}</span></div>
+            <div className="players-panel-title"><span>Köy sakinleri <small className="season-label">{season.label}</small></span><span>{alivePlayers.length}/{room.players.length}</span></div>
             {room.phase === "NIGHT" && me.role === "SEER" && room.seerLooksRemaining !== undefined && <div className="seer-quota-panel seer-rail-status" role="status">
               <strong>{room.seerLookedTonight
                 ? `Bu gece baktın. Kalan hak: ${room.seerLooksRemaining}/${room.seerLookQuota}`
@@ -1320,12 +1462,13 @@ function RoomScreen({
             <div ref={villageListRef} className={`players-list${villageMode ? ` village-list${villageNight ? " village-night" : ""}` : ""}`}>
               {villageMode && <span className="village-ground" aria-hidden="true">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={asset(villageNight ? "koyZeminGece" : "koyZeminGunduz")} alt="" draggable={false} />
+                <img src={asset(groundArt(season.season, villageNight))} alt="" draggable={false} />
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={asset("fener")} alt="" className="village-lantern village-lantern-left" draggable={false} />
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={asset("fener")} alt="" className="village-lantern village-lantern-right" draggable={false} />
               </span>}
+              {villageMode && <WeatherLayer weather={season.weather} />}
               {room.players.map((player, playerIndex) => {
                 const count = room.vampireTargetCounts[player.id] ?? 0;
                 const isVampireTeammate = me.role === "VAMPIRE" && player.role === "VAMPIRE" && player.id !== me.id;
@@ -1340,6 +1483,8 @@ function RoomScreen({
                   (room.phase === "NIGHT" || (room.phase === "VOTING" && !room.voteResult && me.alive) || room.phase === "HUNTER_CHOICE");
                 const detail = room.phase === "LOBBY"
                   ? player.avatarLocked ? "Karakter kilitli" : player.id === me.id ? "Sen · seçim bekliyor" : "Karakter bekliyor"
+                  : player.exit === "exiled" ? "Sürgün edildi"
+                  : player.exit === "left" ? "Masadan ayrıldı"
                   : !player.alive ? "Öldü"
                     : player.id === me.id ? "Sen"
                     : isVampireTeammate ? "Vampir takımı"
@@ -1371,6 +1516,7 @@ function RoomScreen({
                     slot: villageSlots[playerIndex],
                     gathering: villageGathering && player.alive,
                     inside: villageNight,
+                    snow: season.season === "kis",
                     crows: room.phase === "VOTING" ? room.voteTally?.[player.id] ?? 0 : 0,
                     bloodTrail: (room.phase === "DAY_RESULT" || room.phase === "VOTING") && room.nightResult?.killedPlayerIds.includes(player.id) === true,
                   } : undefined}
@@ -1389,6 +1535,17 @@ function RoomScreen({
         </div>
         <p className="footer-note">Oda kodu {room.code} · Seçimler gizli · {room.phase === "NIGHT" ? `Gece sonu yaklaşık ${timeLeft} sn` : "Fiziksel masada konuşun; ekranlar yalnızca oyun durumunu gösterir."}</p>
       </div>
+      {exiledPlayer && <ExileScene
+        key={exiledPlayer.id}
+        exiled={exiledPlayer}
+        villagers={alivePlayers}
+        houseVariant={villageSlots[room.players.indexOf(exiledPlayer)].variant}
+        season={season}
+        sound={room.isHost}
+        onDone={() => setExileId(null)}
+      />}
+      {howToOpen && <HowToPlay onClose={() => setHowToOpen(false)} />}
+      {rolePeekOpen && <RolePeek room={room} onClose={() => setRolePeekOpen(false)} />}
       {mockAdOpen && <div className="modal-backdrop" role="presentation">
         <section className="mock-ad-modal panel" role="dialog" aria-modal="true" aria-labelledby="mock-ad-title">
           <span className="eyebrow">Ödüllü reklam · simülasyon</span>
@@ -1472,14 +1629,16 @@ export default function HomePage() {
   }, []);
 
   const enter = (newSession: SavedSession, newRoom: RoomView) => {
+    setSessionError("");
     setSession(newSession);
     setRoom(newRoom);
   };
-  const leave = () => {
+  const leave = useCallback((reason = "") => {
     localStorage.removeItem(STORAGE_KEY);
     setSession(null);
     setRoom(null);
-  };
+    setSessionError(reason);
+  }, []);
 
   const toggleMute = () => {
     const next = !sfx.isMuted();
