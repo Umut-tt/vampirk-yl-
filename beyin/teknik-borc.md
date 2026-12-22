@@ -11,7 +11,7 @@ Durum etiketleri: `[ ]` açık, `[x]` çözüldü, `(doğrulanmadı)` henüz kon
 - [x] `src/lib/pixel-assets.ts` (`/assets/...` yolları, boş `public/assets/`) muhtemelen kullanılmıyor. Hiçbir yerde import edilip edilmediği doğrulanmalı. Kullanılmıyorsa silinmeli ya da net biçimde işaretlenmeli. **→ 2026-12-22: kullanılmıyordu, silindi.**
 - [x] `player-art.tsx` içinde hangi asset kaynağının kullanıldığı (`game-assets` mi `pixel-assets` mi) henüz okunmadı. **→ 2026-12-22: yalnızca `game-assets.ts` kullanılıyor.**
 - [x] `public/audio/narrator/` boş (yalnızca `.gitkeep`). Anlatıcı sesleri henüz yok, sistem sessizce atlıyor (README ile uyumlu). **→ 2026-12-22: anlatıcı sesleri eklendi, 16 dosya.**
-- [ ] **Dosya adları:** Görsel klasöründe Türkçe karakterli adlar var: `ekinBaslangıc.png`, `ekinBüyüme.png`, `ekinToplanmıs.png`. Ana prompt'ta ASCII adlar yazıyor (`ekinBaslangic.png`). Bu, Linux/Vercel'de dosya bulunamamasına yol açabilir (doğrulanmadı).
+- [x] **Dosya adları:** Görsel klasöründe Türkçe karakterli adlar var: `ekinBaslangıc.png`, `ekinBüyüme.png`, `ekinToplanmıs.png`. Ana prompt'ta ASCII adlar yazıyor (`ekinBaslangic.png`). Bu, Linux/Vercel'de dosya bulunamamasına yol açabilir (doğrulanmadı). **→ 2026-12-22: dosyalarda Türkçe karakter kalmadı.**
 - [ ] **Ana prompt ile README:** Ana prompt "1. Gece hasat ekme" için ayrı bir ödül sistemi anlatıyor. README ise yalnızca "en yüksek hasat skoru" ödülünden bahsediyor. Kural tek bir kaynakta tutulmalı.
 
 - [ ] **Branch uyuşmazlığı:** Önceki notlarda `feat/fx-integration` yazıyordu. Yeni master prompt'a göre aktif dal `feat/gameplay-polish`, repo `Umut-tt/vampirk-yl-`. `proje-ozeti.md` buna göre düzeltildi. Yerel klon hangi dalda, git ile doğrulanmalı.
