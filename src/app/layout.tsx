@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
+import "./room.css";
+import "./field.css";
 import "@/components/game-fx.css";
 
 // Başlıklar pixel yazı, gövde okunur bir yuvarlak sans. Dosyalar repoda durur; derleme Google Fonts'a bağlı kalmaz.

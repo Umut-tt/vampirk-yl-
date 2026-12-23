@@ -11,7 +11,7 @@ function startGame(roles: Role[], settings: Record<string, unknown> = {}) {
   const extraRoles = roles.filter((role): role is ExtraRole => !["VAMPIRE", "DOCTOR", "VILLAGER"].includes(role));
   const created = createRoom({
     name: "Kural Bir", vampireCount: roles.filter((role) => role === "VAMPIRE").length, doctorCount: roles.filter((role) => role === "DOCTOR").length,
-    reward: "garlic", isPro: true, extraRoles, avatar: "villager-01",
+    reward: "garlic", extraRoles, avatar: "villager-01",
   });
   const code = created.room.code;
   const members: Member[] = [{ id: created.room.me.id, token: created.token, role: roles[0] }];

@@ -225,22 +225,6 @@ export function AvatarPicker({ player, players, disabled, onChange, onRandom }: 
   );
 }
 
-export function VillageCharacters({ players, resting = false }: { players: PlayerView[]; resting?: boolean }) {
-  return (
-    <div className={`village-npcs${resting ? " resting" : ""}`} role="list" aria-label="Köy sakinleri">
-      {players.map((player) => (
-        <span className={`village-npc${player.alive ? "" : " dead"}`} key={player.id} role="listitem" aria-label={`${player.name}, ${PLAYER_AVATAR_NAMES[player.cosmetics.avatar as PlayerAvatarId] ?? "Köylü"}`}>
-          <span className="village-npc-sprite">
-            <CharacterSprite avatar={player.cosmetics.avatar} config={player.cosmetics.avatarConfig} fullBody />
-          </span>
-          <span className="village-npc-name">{player.name}</span>
-          {resting && player.alive && <span className="village-npc-sleep">Zz</span>}
-        </span>
-      ))}
-    </div>
-  );
-}
-
 export function PlayerAvatar({
   player,
   effectClass = "",

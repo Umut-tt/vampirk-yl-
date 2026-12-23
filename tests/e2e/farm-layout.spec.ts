@@ -12,7 +12,6 @@ test("field minigame keeps the player rail interactive and fits landscape and po
       vampireCount: 1,
       doctorCount: 1,
       reward: "garlic",
-      isPro: true,
       extraRoles: ["SEER"],
       avatar: avatars[0],
     },
@@ -70,10 +69,9 @@ test("field minigame keeps the player rail interactive and fits landscape and po
     for (const player of players) await post("role-ready", player.token);
     await expect(page.locator(".status-value")).toHaveText("Gece nöbeti");
     await expect(page.locator(".room-scene .scene-image-field.scene-active")).toBeVisible({ timeout: 15_000 });
-    await expect(page.locator(".field-game-overlay")).toHaveCount(0);
     const overlay = page.locator(".field-game-overlay");
     await expect(overlay).toBeVisible({ timeout: 20_000 });
-    const rail = page.locator(".night-minigame-active .players-panel");
+    const rail = page.locator(".layout-field .players-panel");
     await expect(rail).toBeVisible();
     await expect(rail.locator(".seer-rail-status")).toContainText("Bakma hakkın: 1/1");
     await page.getByRole("button", { name: "Menü" }).click();
@@ -105,7 +103,10 @@ test("field minigame keeps the player rail interactive and fits landscape and po
 
     const firstPlot = page.getByRole("button", { name: "Ekin ek 1", exact: true });
     await firstPlot.click({ timeout: 5000 });
-    await expect(firstPlot).toHaveAttribute("aria-pressed", "true", { timeout: 5000 });
+    // Tohum atılır, damla çıkınca aynı yatak sulanır.
+    await page.getByRole("button", { name: "Yatak 1 sula", exact: true }).click({ timeout: 5000 });
+    await expect(page.locator('[data-plot-index="0"]')).toHaveAttribute("aria-pressed", "true");
+    await expect(overlay.locator(".score-points")).toHaveText(/^Puan 1\d$/);
 
     for (const viewport of [
       { width: 844, height: 390 },
@@ -147,7 +148,7 @@ test("field minigame keeps the player rail interactive and fits landscape and po
     const defense = page.locator(".field-game-overlay.mode-defend");
     await expect(defense).toBeVisible({ timeout: 20_000 });
     await expect(defense.locator(".field-game-hud .score-chip")).toHaveCount(3);
-    await expect(defense.locator(".field-game-hud .score-chip").nth(2)).toHaveText("Vurulan 0/3");
+    await expect(defense.locator(".field-game-hud .score-chip").first()).toHaveText(/^Kovulan 0\/\d+$/);
     for (const viewport of [
       { width: 844, height: 390 },
       { width: 740, height: 360 },

@@ -1,5 +1,4 @@
 import type { RoomView, RoundRecord } from "@/lib/game";
-import { ROLE_NAMES } from "@/components/player-art";
 import type { GameReward } from "@/lib/progress";
 
 const SAVED_BY = { doctor: "doktor kurtardı", witch: "cadının iksiri korudu", garlic: "sarımsağı korudu" } as const;
@@ -17,10 +16,8 @@ export function GameSummary({ room }: { room: RoomView }) {
     if (round.poisonedId) parts.push(`Cadı ${nameOf(round.poisonedId)} oyuncusunu zehirledi.`);
     return parts.join(" ");
   };
-  return <>
-    <h3 className="summary-title">Kim kimdi?</h3>
-    <div className="vote-list">{room.players.map((player) => <span className="vote-pill" key={player.id}>{player.name}: {player.role ? ROLE_NAMES[player.role] : "?"}</span>)}</div>
-    {room.history.length > 0 && <details className="room-settings game-summary" open>
+  if (!room.history.length) return null;
+  return <details className="room-settings game-summary" open>
       <summary>Oyunun hikâyesi<span>{room.history.length} gece</span></summary>
       <ol>{room.history.map((round) => <li key={round.night}>
         <strong>Gece {round.night}</strong>
@@ -31,8 +28,7 @@ export function GameSummary({ room }: { room: RoomView }) {
           <ul>{Object.entries(round.votes).map(([voterId, targetId]) => <li key={voterId}>{nameOf(voterId)} → {targetId ? nameOf(targetId) : "çekimser"}</li>)}</ul>
         </>}
       </li>)}</ol>
-    </details>}
-  </>;
+    </details>;
 }
 
 export function RewardLine({ reward }: { reward: GameReward }) {

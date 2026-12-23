@@ -1,7 +1,7 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { DEFAULT_VILLAGE_NAME, seerLookQuota } from "@/lib/game-constants";
 import { defaultAvatarConfig, PLAYER_AVATARS, type AvatarConfig, type PlayerAvatarId } from "@/lib/player-avatars";
-import { farmBeaverCount, farmNightSeed, FARM_MAX_CROPS } from "@/lib/farm-config";
+import { farmBeaverCount, farmNightSeed, FARM_MAX_CROPS, FARM_MIN_PLANTED, FARM_MIN_PROTECTED, maxFarmPoints } from "@/lib/farm-config";
 import { DEFAULT_HOUSE, parseHouseConfig, type HouseConfig } from "@/lib/house-cosmetics";
 import { validatePlayerName } from "@/lib/player-name";
 
@@ -93,6 +93,8 @@ interface Player {
   cosmetics: Cosmetics;
   farm: PlayerFarmState;
   score: number | null;
+  /** Tarla oyunundaki puan: hız ve art arda isabetler sayılır, hasat birincisini bu belirler. */
+  points: number;
   garlic: number;
   voteBonus: number;
   witchHealUsed: boolean;
@@ -108,6 +110,8 @@ interface NightResult {
   garlicSaved: boolean;
   killedPlayerIds: string[];
   awardedPlayerIds: string[];
+  /** Gecenin en iyi üç çiftçisi (yaşayanlar arasından). */
+  farmRanking?: { id: string; points: number }[];
 }
 
 export interface RoomState {
@@ -118,7 +122,6 @@ export interface RoomState {
   /** Her yeni oyunda değişir; ilerleme aynı oyunu iki kez saymasın diye. */
   gameId: string | null;
   phase: Phase;
-  hostEntitlement: "basic" | "pro" | "ad";
   settings: {
     vampireCount: number;
     doctorCount: number;
@@ -190,8 +193,6 @@ export interface RoomView {
   gameId: string | null;
   /** Sunucu saati: telefonun saati yanlış olsa da geri sayım doğru kalsın. */
   serverNow: number;
-  extraRolesUnlocked: boolean;
-  hostIsPro: boolean;
   night: number;
   farm: FarmView;
   deadline: number | null;
@@ -338,7 +339,7 @@ function beginNight(room: RoomState) {
   room.votes = {};
   room.abstainedIds = [];
   room.voteResult = null;
-  room.players.forEach((item) => { item.score = null; });
+  room.players.forEach((item) => { item.score = null; item.points = 0; });
 }
 
 function finishHunterChoices(room: RoomState) {
@@ -420,12 +421,12 @@ function resolveNight(room: RoomState) {
   for (const item of room.players) {
     const score = item.score ?? 0;
     if (mode === "plant") {
-      item.farm.planted = Math.min(MAX_FARM_CROPS, score);
+      item.farm.planted = Math.max(FARM_MIN_PLANTED, Math.min(MAX_FARM_CROPS, score));
       item.farm.protected = 0;
       item.farm.harvested = 0;
     } else if (mode === "defend") {
       const beavers = farmBeaverCount(item.farm.planted);
-      item.farm.protected = Math.max(0, item.farm.planted - (beavers - Math.min(beavers, score)));
+      item.farm.protected = Math.max(FARM_MIN_PROTECTED, item.farm.planted - (beavers - Math.min(beavers, score)));
       item.farm.harvested = 0;
     } else {
       item.farm.harvested = Math.min(item.farm.protected, score);
@@ -436,9 +437,11 @@ function resolveNight(room: RoomState) {
   room.farm.harvested = room.players.reduce((sum, item) => sum + item.farm.harvested, 0);
 
   const scored = room.players.filter((player) => player.alive && player.score !== null && player.score > 0);
-  const bestScore = Math.max(0, ...scored.map((player) => player.score ?? 0));
-  const awardedPlayerIds = mode !== "plant" && bestScore > 0
-    ? scored.filter((player) => player.score === bestScore).map((player) => player.id)
+  const farmRanking = scored
+    .map((player) => ({ id: player.id, points: player.points }))
+    .sort((left, right) => right.points - left.points);
+  const awardedPlayerIds = mode !== "plant" && farmRanking.length
+    ? farmRanking.filter((item) => item.points === farmRanking[0].points).map((item) => item.id)
     : [];
   for (const id of awardedPlayerIds) {
     const player = room.players.find((item) => item.id === id);
@@ -454,6 +457,7 @@ function resolveNight(room: RoomState) {
     garlicSaved: savedByGarlic,
     killedPlayerIds,
     awardedPlayerIds,
+    farmRanking: farmRanking.slice(0, 3),
   };
   room.history.push({
     night: room.night,
@@ -498,7 +502,8 @@ function view(room: RoomState, player: Player): RoomView {
     exit: item.exit,
     avatarLocked: item.avatarLocked,
     cosmetics: item.cosmetics,
-    score: room.phase === "LOBBY" ? null : item.score,
+    // Gece sürerken kimin tarlayla oyalandığı başkalarına gösterilmez.
+    score: room.phase === "LOBBY" || (room.phase === "NIGHT" && item.id !== player.id) ? null : item.score,
     garden: room.phase === "LOBBY" ? "bare" : gardenStage(item.farm),
     garlic: item.id === player.id ? item.garlic : 0,
     voteBonus: item.id === player.id ? item.voteBonus : 0,
@@ -524,8 +529,6 @@ function view(room: RoomState, player: Player): RoomView {
     hostAway: Date.now() - room.hostSeenAt > HOST_AWAY_MS,
     gameId: room.gameId,
     serverNow: Date.now(),
-    extraRolesUnlocked: room.hostEntitlement !== "basic",
-    hostIsPro: player.id === room.hostId && room.hostEntitlement === "pro",
     night: room.night,
     farm: farmView(room, player),
     deadline: room.deadline,
@@ -652,6 +655,7 @@ function newPlayer(name: string, avatar: PlayerAvatarId, avatarConfig: AvatarCon
     cosmetics: { palette: PLAYER_AVATARS.indexOf(avatar), avatar, avatarConfig, house: parseHouseConfig(house) ?? DEFAULT_HOUSE },
     farm: { planted: 0, protected: 0, harvested: 0 },
     score: null,
+    points: 0,
     garlic: 0,
     voteBonus: 0,
     witchHealUsed: false,
@@ -707,8 +711,6 @@ export function createRoom(input: {
   vampireCount: number;
   doctorCount: number;
   reward: Reward;
-  isPro?: boolean;
-  extrasUnlockedByAd?: boolean;
   extraRoles?: ExtraRole[];
   avatar?: string;
   avatarConfig?: unknown;
@@ -722,9 +724,6 @@ export function createRoom(input: {
   const extraRoles = input.extraRoles ?? [];
   if (extraRoles.some((role) => !EXTRA_ROLES.includes(role))) fail("Ekstra rol seçimi geçersiz.");
   if (new Set(extraRoles).size !== extraRoles.length) fail("Aynı ekstra rol birden fazla seçilemez.");
-  if (extraRoles.length && !input.isPro && !input.extrasUnlockedByAd) {
-    fail("Ekstra rolleri açmak için Pro veya ödüllü reklam gerekir.");
-  }
   let code = "";
   do {
     code = String(randomInt(1000, 10_000));
@@ -739,12 +738,11 @@ export function createRoom(input: {
     hostSeenAt: Date.now(),
     gameId: null,
     phase: "LOBBY",
-    hostEntitlement: input.isPro ? "pro" : input.extrasUnlockedByAd ? "ad" : "basic",
     settings: {
       vampireCount: input.vampireCount,
       doctorCount: input.doctorCount,
       extraRoles,
-      nightSeconds: 30,
+      nightSeconds: 45,
       discussionSeconds: 180,
       revealRoles: "exile",
       reward: input.reward,
@@ -888,7 +886,6 @@ export function mutateRoom(code: string, token: string, action: string, value?: 
     if (unlockedPlayers.length) fail(`Oyun başlamadan önce herkes karakterini kilitlemeli: ${unlockedPlayers.map((item) => item.name).join(", ")}.`);
     const selectedAvatars = room.players.map((item) => item.cosmetics.avatar);
     if (new Set(selectedAvatars).size !== selectedAvatars.length) fail("Her oyuncunun farklı bir karakteri kilitlemesi gerekiyor.");
-    if (room.settings.extraRoles.length && room.hostEntitlement === "basic") fail("Ekstra roller için kurucu Pro olmalı veya ödüllü reklamı tamamlamalı.");
     const roles: Role[] = [
       ...Array<Role>(room.settings.vampireCount).fill("VAMPIRE"),
       ...Array<Role>(room.settings.doctorCount).fill("DOCTOR"),
@@ -902,7 +899,7 @@ export function mutateRoom(code: string, token: string, action: string, value?: 
     room.players.forEach((item, index) => {
       item.role = roles[index];
       item.avatarLocked = true;
-      item.score = null;
+      item.score = null; item.points = 0;
       item.seerLooksUsed = 0;
       item.seerNotes = [];
       item.exit = null;
@@ -937,7 +934,7 @@ export function mutateRoom(code: string, token: string, action: string, value?: 
       item.exit = null;
       item.seerNotes = [];
       item.farm = { planted: 0, protected: 0, harvested: 0 };
-      item.score = null;
+      item.score = null; item.points = 0;
       item.garlic = 0;
       item.voteBonus = 0;
       item.witchHealUsed = false;
@@ -968,22 +965,9 @@ export function mutateRoom(code: string, token: string, action: string, value?: 
     assertHost(room, player);
     if (room.phase !== "ROLE_REVEAL") fail("Rol kartı açılışı aktif değil.");
     beginNight(room);
-  } else if (action === "set-pro") {
-    assertHost(room, player);
-    if (room.phase !== "LOBBY") fail("Pro ayarı yalnızca lobide değiştirilebilir.");
-    if (value === "true" || value === 1) room.hostEntitlement = "pro";
-    else if (room.hostEntitlement === "pro") {
-      room.hostEntitlement = "basic";
-      room.settings.extraRoles = [];
-    }
-  } else if (action === "unlock-extras") {
-    assertHost(room, player);
-    if (room.phase !== "LOBBY") fail("Ekstra roller yalnızca lobide açılabilir.");
-    if (room.hostEntitlement === "basic") room.hostEntitlement = "ad";
   } else if (action === "configure-extras") {
     assertHost(room, player);
     if (room.phase !== "LOBBY") fail("Rol seçimi yalnızca lobide değiştirilebilir.");
-    if (room.hostEntitlement === "basic") fail("Ekstra rolleri açmak için Pro veya ödüllü reklam gerekir.");
     const selected = typeof value === "string" ? value.split(",").filter(Boolean) : [];
     if (selected.some((role) => !EXTRA_ROLES.includes(role as ExtraRole))) fail("Ekstra rol seçimi geçersiz.");
     if (new Set(selected).size !== selected.length) fail("Aynı ekstra rol birden fazla seçilemez.");
@@ -1036,10 +1020,14 @@ export function mutateRoom(code: string, token: string, action: string, value?: 
     const scoreLimit = mode === "plant" ? MAX_FARM_CROPS
       : mode === "defend" ? farmBeaverCount(player.farm.planted)
         : player.farm.protected;
-    if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > scoreLimit) {
-      fail(`Skor geçersiz. Bu mini oyunda en fazla ${scoreLimit} puan kazanabilirsin.`);
+    // "adet/puan" biçiminde gelir; yalnızca adet gönderilirse puan ondan hesaplanır.
+    const [count, points = count * 10] = String(value).split("/").map(Number);
+    if (!Number.isInteger(count) || count < 0 || count > scoreLimit) {
+      fail(`Skor geçersiz. Bu mini oyunda en fazla ${scoreLimit} ekin sayılır.`);
     }
-    player.score = Math.max(player.score ?? 0, value);
+    if (!Number.isInteger(points) || points < 0 || points > maxFarmPoints(count)) fail("Puan geçersiz.");
+    player.score = Math.max(player.score ?? 0, count);
+    player.points = Math.max(player.points ?? 0, points);
   } else if (action === "end-night") {
     assertHost(room, player);
     if (room.phase !== "NIGHT") fail("Gece fazı aktif değil.");

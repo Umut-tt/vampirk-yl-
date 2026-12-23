@@ -37,8 +37,6 @@ async function createVotingRoom(request: APIRequestContext, names: string[]) {
     vampireCount: 1,
     doctorCount: 1,
     reward: "garlic",
-    isPro: true,
-    extrasUnlockedByAd: false,
     extraRoles: ["WITCH"],
     avatar: AVATARS[0],
   });
@@ -163,8 +161,8 @@ test("witch votes through cards, changes her vote, and concurrent ballots elimin
     for (const page of pages) {
       await expect(page.getByRole("heading", { name: `${game.villager.name} köyden sürgün edildi.` })).toBeVisible();
       await expect(page.locator(".toast")).toHaveCount(0);
-      await expect(page.locator(".vote-list .vote-pill").filter({ hasText: `${game.villager.name}: 3` })).toBeVisible();
-      await expect(page.locator(".vote-list .vote-pill").filter({ hasText: `${secondTarget.name}: 1` })).toBeVisible();
+      await expect(page.locator(".vote-bar").filter({ hasText: `${game.villager.name}3` })).toBeVisible();
+      await expect(page.locator(".vote-bar").filter({ hasText: `${secondTarget.name}1` })).toBeVisible();
     }
   } finally {
     await Promise.all(contexts.map((context) => context.close()));
@@ -187,8 +185,8 @@ test("four separate players can vote concurrently, including a self-vote, and a 
 
     for (const page of pages) {
       await expect(page.getByRole("heading", { name: "En yüksek oy eşit; kimse elenmedi." })).toBeVisible();
-      await expect(page.locator(".vote-list .vote-pill").filter({ hasText: `${targetA.name}: 2` })).toBeVisible();
-      await expect(page.locator(".vote-list .vote-pill").filter({ hasText: `${targetB.name}: 2` })).toBeVisible();
+      await expect(page.locator(".vote-bar").filter({ hasText: `${targetA.name}2` })).toBeVisible();
+      await expect(page.locator(".vote-bar").filter({ hasText: `${targetB.name}2` })).toBeVisible();
       await expect(page.locator(".toast")).toHaveCount(0);
     }
   } finally {

@@ -60,7 +60,6 @@ test("private role badges stay owner-only; payload hides actions and garlic", as
       vampireCount: 1,
       doctorCount: 1,
       reward: "garlic",
-      isPro: true,
       extraRoles: ["SEER", "WITCH", "MAYOR"],
       avatar: avatars[0],
     },

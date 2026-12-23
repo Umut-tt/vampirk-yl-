@@ -27,7 +27,7 @@ Taranmayan klasörler (üretilen veya büyük): `VampirKoylu\node_modules`, `Vam
 ## `VampirKoylu\src\`
 
 - `app/page.tsx`: ana ekran. En büyük dosya (~65 KB), oyun arayüzünün çoğu burada.
-- `app/layout.tsx`, `app/globals.css`: kök düzen ve global stiller.
+- `app/layout.tsx`: kök düzen. Stiller: `app/globals.css` (temel, köy, sürgün), `app/room.css` (giriş ve oda yerleşimi), `app/field.css` (tarla oyunu).
 - `app/api/game/route.ts`: oyun HTTP uç noktası.
 - `app/api/cron/cleanup/route.ts`: `CRON_SECRET` ile korunan temizlik.
 - `app/fonts/`: Pixelify Sans ve Nunito dosyaları, lisanslarıyla.
@@ -36,7 +36,7 @@ Taranmayan klasörler (üretilen veya büyük): `VampirKoylu\node_modules`, `Vam
 - `lib/game-service.ts`: servis katmanı, HTTP arayüzünü korur.
 - `lib/game-repository.ts`: veri erişimi, bellek içi ve Supabase adaptörleri.
 - `lib/game-constants.ts`: sabitler.
-- `lib/farm-config.ts`: gece mini oyunu (tarla) ayarları.
+- `lib/farm-config.ts`, `lib/night-games.ts`: gece tarla oyunlarının sınırları, zamanlaması ve puanı.
 - `lib/game-assets.ts`: görsel adları ve yolları (`public/game/`).
 - `lib/season.ts`: takvime bağlı mevsim ve hava.
 - `lib/house-cosmetics.ts`, `lib/progress.ts`: ev süsleri, seviye ve istatistik.
@@ -52,7 +52,8 @@ Taranmayan klasörler (üretilen veya büyük): `VampirKoylu\node_modules`, `Vam
 - `lib/narrator-audio.ts`, `lib/narrator-assets.ts`: anlatıcı MP3 yükleme.
 - `lib/supabase-admin.ts` (service-role, sadece sunucu), `lib/supabase-browser.ts` (anon).
 - `components/player-art.tsx`: kart, avatar ve ölüm katmanı (~25 KB).
-- `components/DayNightScene.tsx`, `CropGrow.tsx`, `FlipCard.tsx`, `PixelImg.tsx`, `pixel-art-image.tsx`: görsel bileşenler.
+- `components/DayNightScene.tsx`, `FlipCard.tsx`, `pixel-art-image.tsx`: görsel bileşenler.
+- `components/NightField.tsx`: tarla oyunu ekranı. `components/ResultCards.tsx`: gün sonucu, oylama ve oyun sonu kartları.
 - `components/ExileScene.tsx`, `WeatherLayer.tsx`, `HouseDecor.tsx`, `GameSummary.tsx`, `RolePeek.tsx`, `HowToPlay.tsx`, `ProgressPanel.tsx`: sürgün sahnesi, hava, ev süsleri, oyun sonu özeti, rol hatırlatma, kurallar, ilerleme.
 - `components/game-fx.css`: efekt stilleri.
 

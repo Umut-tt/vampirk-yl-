@@ -22,8 +22,8 @@ Son güncelleme: 2026-12-05 (ilk tarama)
 
 `LOBBY → ROLE_REVEAL → NIGHT → DAY_RESULT → VOTING`
 
-- Roller: Köylü, Vampir, Doktor (ücretsiz). Gözcü, Soytarı, Avcı, Cadı, Muhtar yalnızca Pro test veya simüle reklam ile açılır.
-- Gece mini oyunu: 30 sn, hasat ekme / kunduzdan koruma / hasat toplama aşamaları (README'deki tanım).
+- Roller: Köylü, Vampir, Doktor; lobide açılan Gözcü, Soytarı, Avcı, Cadı, Muhtar. Hepsi ücretsiz.
+- Gece mini oyunu: gecenin içinde 15, 22 ya da 32 sn; ekip sulama, kunduz kovma, kaydırarak biçme.
 - Gün sonu ve oylama sunucuda hesaplanır.
 
 ## Repo ve yayın
@@ -47,7 +47,7 @@ Son güncelleme: 2026-12-05 (ilk tarama)
 
 - Akış: LOBBY → ROLE_REVEAL → NIGHT → DAY_RESULT → VOTING / HUNTER_CHOICE → GAME_OVER.
 - Roller: VAMPIRE, DOCTOR, SEER (gözcü), WITCH (cadı), MAYOR (muhtar/vali, oyu 2 sayılır), avcı, soytarı, köylü.
-- Gece mini oyunu (tarla): 1. gece hasat ekme (puan yok), 2. gece kunduzlardan koruma (vurulan kunduz +1, kaçan kunduz 1 ekin yok eder), 3. gece hasat toplama (toplanan ekin +1).
+- Gece mini oyunu (tarla): 1. gece ekilip sulanan yatak sayısı sonraki geceye taşınır (en az 4), 2. gece kovulamayan kunduz bir ekin yer (en az 2 ekin kalır), 3. gece altın rengindeki ekinler biçilir. Art arda ve hızlı isabet daha çok puan getirir; ödül en yüksek puana gider.
 - Gözcü hakkı: `max(1, floor(oyuncuSayısı/3))`. Gecede en fazla bir kişiye bakılır.
 
 ## Görsel ve arayüz yönü

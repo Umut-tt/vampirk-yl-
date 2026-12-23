@@ -19,7 +19,7 @@ export function HowToPlay({ onClose }: { onClose: () => void }) {
         <dt>{ROLE_NAMES[role]}</dt><dd>{ROLE_BRIEFS[role].night} {ROLE_BRIEFS[role].win}</dd>
       </div>)}</dl>
       <h3>Tarla oyunu</h3>
-      <p>İlk gece ekersin, ikinci gece kunduzları kovarsın, üçüncü gece biçersin; sonra yeniden başlar. İkinci ve üçüncü gecenin birincisi ya bir saldırıdan koruyan sarımsak ya da sonraki oylamada ek oy kazanır.</p>
+      <p>İlk gece tohum atıp damla çıkınca sularsın, ikinci gece koşan kunduzlara dokunup kovarsın, üçüncü gece altın rengine dönen ekinleri parmağını kaydırarak biçersin; sonra yeniden başlar. Art arda ve hızlı davrandıkça puan artar. İkinci ve üçüncü gecenin en yüksek puanlısı ya bir saldırıdan koruyan sarımsak ya da sonraki oylamada ek oy kazanır.</p>
     </section>
   </div>;
 }

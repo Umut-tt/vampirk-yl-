@@ -14,10 +14,10 @@ Geliştirme sunucusu `0.0.0.0:3000` üzerinde dinler; aynı yerel ağdaki telefo
 ## Oyun akışı
 
 - Akış `LOBBY → ROLE_REVEAL → NIGHT → DAY_RESULT → VOTING` şeklindedir. Her oyuncu yalnızca kendi pixel-art rol kartını basılı tutarak açar; tüm oyuncular hazır olunca veya kurucu ilerletince gece başlar.
-- Temel roller ücretsizdir: Köylü, Vampir ve Doktor. Gözcü, Soytarı, Avcı, Cadı ve Muhtar yalnızca kurucu Pro test seçeneği veya bu oda için simüle ödüllü reklam akışıyla açılır; katılan diğer oyunculardan satın alma/reklam işlemi istenmez.
-- Gece turunda (30, 45 ya da 60 saniye) herkes aynı pixel-art tarla oyununu görür. Rol seçimi köydeki evlere dokunarak yapılır. Vampirlerden seçim yapanların aynı hedefte anlaşması gerekir; hiç seçim yapmayan vampir saldırıyı engellemez.
+- Bütün roller ücretsizdir: Köylü, Vampir, Doktor ve lobide açılan ekstra roller Gözcü, Soytarı, Avcı, Cadı, Muhtar. Oyunda ücretli özellik ya da reklam yoktur.
+- Gece turunda (30, 45 ya da 60 saniye) herkes aynı tarla oyununu oynar: ilk gece ekip sulama, ikinci gece kunduz kovma, üçüncü gece kaydırarak biçme (`src/lib/night-games.ts`, `src/components/NightField.tsx`). Rol seçimi köydeki evlere dokunarak yapılır. Vampirlerden seçim yapanların aynı hedefte anlaşması gerekir; hiç seçim yapmayan vampir saldırıyı engellemez.
 - İki doktor varsa ayrı ayrı korurlar. Doktor aynı kişiyi ardışık gecelerde koruyamaz. Gözcü gecede en fazla bir kişiye bakar; toplam hakkı `max(1, floor(oyuncu/3))` olur ve sonucu yalnızca kendi ekranında görür. Gündüz oylamasında Soytarı sürgün edilirse tek başına kazanır, Avcı elenince ek hedef seçer, Cadı oyun başına bir kez yaşayan bir oyuncuyu o gecenin saldırısına karşı koruyabilir (saldırı olmasa da hak harcanır, ölüler diriltilemez) ve bir kez zehirleme yapabilir, Muhtarın oyu iki sayılır.
-- En yüksek hasat skorunu alan oyuncu beraberlik halinde de ödül kazanır: sonraki gece için tek kullanımlık sarımsak veya bir sonraki oylama için +1 oy ağırlığı.
+- İkinci ve üçüncü gecenin en yüksek puanını alan oyuncu beraberlik halinde de ödül kazanır: sonraki gece için tek kullanımlık sarımsak veya bir sonraki oylama için +1 oy ağırlığı.
 - Kurucu lobide vampir ve doktor sayısını, gece ve tartışma süresini, hasat ödülünü ve rollerin ne zaman açılacağını (sürgünde, her ölümde, oyun sonunda) değiştirir. Vampirler masanın yarısından az olmalıdır.
 - Oylamada çekimser kalınabilir. En çok oy alan sürgün edilir ve kısa bir sahne oynar; eşitlikte kimse gitmez.
 - Masadan ayrılan oyuncu elenmiş sayılır. Kurucu oyuncu çıkarabilir, yönetimi devredebilir; kurucudan 90 saniye ses çıkmazsa başka bir oyuncu yönetimi devralabilir.

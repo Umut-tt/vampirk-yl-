@@ -1,13 +1,18 @@
-export const FARM_MAX_CROPS = 12;
-export const FARM_PLOT_POINTS = [
-  { x: 0.31, y: 0.31 }, { x: 0.42, y: 0.34 }, { x: 0.53, y: 0.37 },
-  { x: 0.25, y: 0.40 }, { x: 0.36, y: 0.43 }, { x: 0.47, y: 0.46 },
-  { x: 0.20, y: 0.49 }, { x: 0.31, y: 0.52 }, { x: 0.42, y: 0.55 },
-  { x: 0.28, y: 0.58 }, { x: 0.39, y: 0.61 }, { x: 0.50, y: 0.64 },
-] as const;
+import { BED_COUNT, MAX_POINTS_PER_CROP } from "./night-games";
+
+export const FARM_MAX_CROPS = BED_COUNT;
+/** İlk gece az eken oyuncu da sonraki gecelerde oynayabilsin: komşular en az bu kadar fide bırakır. */
+export const FARM_MIN_PLANTED = 4;
+/** Kunduzlar her şeyi yese de hasat gecesine en az bu kadar ekin kalır. */
+export const FARM_MIN_PROTECTED = 2;
 
 export function farmBeaverCount(planted: number) {
   return Math.min(FARM_MAX_CROPS, Math.ceil(Math.max(0, planted) * 0.8));
+}
+
+/** Oyuncunun gönderdiği puan, topladığı ekin sayısıyla uyumlu olmalı. */
+export function maxFarmPoints(count: number) {
+  return count * MAX_POINTS_PER_CROP;
 }
 
 export function farmNightSeed(roomCode: string, night: number) {

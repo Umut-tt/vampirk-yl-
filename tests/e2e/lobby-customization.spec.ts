@@ -35,7 +35,6 @@ test("lobby character can be picked until the avatar is locked", async ({ browse
     await expect(page.locator(".avatar-picker")).toBeVisible();
     await page.getByRole("button", { name: "Seçimimi kilitle" }).click();
     await expect(page.getByRole("button", { name: "Kilidi aç · değiştir" })).toBeVisible();
-    await expect(page.locator(".avatar-config-preview")).toHaveCount(0);
     await expect(page.locator(".avatar-picker")).toHaveCount(0);
 
     await page.getByRole("button", { name: "Kilidi aç · değiştir" }).click();

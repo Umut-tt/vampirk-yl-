@@ -38,10 +38,8 @@ export function HouseEditor({ house, progress, onChange }: {
 }) {
   const level = levelFor(progress.xp);
   const next = xpForLevel(level + 1);
-  return <details className="room-settings house-editor">
-    <summary>Evim ve pelerinim<span>Seviye {level}</span></summary>
-    <div className="house-editor-body">
-      <p className="note">Süsler yalnızca görünüştür, oyunda avantaj sağlamaz. Sonraki seviyeye {next - progress.xp} puan kaldı.</p>
+  return <section className="house-editor" role="tabpanel">
+      <p className="house-level"><strong>Seviye {level}</strong> Sonraki seviyeye {next - progress.xp} puan. Süsler yalnızca görünüştür.</p>
       {HOUSE_SLOTS.map((slot) => <div className="house-slot" role="radiogroup" aria-label={slot.name} key={slot.id}>
         <span className="field-label">{slot.name}</span>
         <div className="house-options">
@@ -62,6 +60,5 @@ export function HouseEditor({ house, progress, onChange }: {
           })}
         </div>
       </div>)}
-    </div>
-  </details>;
+  </section>;
 }

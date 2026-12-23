@@ -2,6 +2,16 @@
 
 En yeni kayıt en üstte. Her kayıt: tarih, ne değişti, hangi dosyalar.
 
+## 2026-12-23: Yeni yerleşim ve gerçek hasat oyunları
+
+- Üç tarla gecesi baştan yazıldı (`night-games.ts`, `NightField.tsx`, `field.css`): ekip sulama, koşan kunduzları kovma, parmakla biçme. Seri ve hız puanı var; ödül en yüksek puana gider. Gece varsayılanı 45 saniye.
+- Oda ekranı tek düzene geçti (`room.css`): köy hep görünür, içerik kendi panelinde kayar, düğmeler altta sabit. Dikeyde köy üstte, yatayda solda. Tarla sırasında herkesin kartı ekranda kalır.
+- Gün sonucu, oylama ve oyun sonunda rol kartları (`ResultCards.tsx`). Rolü açılmayan oyuncunun kartı kapalı durur.
+- Lobi üç sekme: Karakterim, Evim, Oda ayarları. Giriş ekranı iki sekme: Köy kur, Köye katıl.
+- Pro ve reklam simülasyonu kaldırıldı, bütün roller açık.
+- 7 ve 14 kişide herkesin meydanda aynı noktada durması düzeltildi (`village-layout.ts`).
+- Kış zemini, bahçe ve tarla çizimleri `scripts/gorsel-uret.py` ile yenilendi. Kullanılmayan stiller ile `CropGrow` ve `PixelImg` silindi.
+
 ## 2026-12-22 — Eksikleri tamamlama: sürgün, mevsim, ilerleme, kural düzeltmeleri
 
 - **Sürgün sahnesi** (`ExileScene.tsx`): köylüler meydanda toplanır, sürgün edilen fenerle yoldan uzaklaşır, evinin ışığı söner, kapısı tahtalanır, rolü açıklanır. Sürgün edilenin evinde mezar taşı yerine tahtalı kapı kalır (`PlayerView.exit`).

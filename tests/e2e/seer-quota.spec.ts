@@ -38,7 +38,6 @@ async function createSeerRoom(request: APIRequestContext, playerCount: number) {
       vampireCount: 1,
       doctorCount: 1,
       reward: "garlic",
-      isPro: true,
       extraRoles: ["SEER"],
       avatar: avatars[0],
     },

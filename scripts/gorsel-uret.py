@@ -95,6 +95,31 @@ def yesil(p):
     return p[1] > p[0] * 1.08 and p[1] >= p[2] * 0.98
 
 
+def cam_sirasi(op, w, gece):
+    """Kışın köyün arkasındaki orman: karlı çamlar, sık ve düzenli."""
+    gok = rgb("#232b4d") if gece else rgb("#8e9cc4")
+    govde = [rgb(c) for c in (("#141b33", "#1a2340") if gece else ("#2b4552", "#35545c"))]
+    kar = [rgb(c) for c in (("#7f8cbb", "#616d9e") if gece else ("#f4f7ff", "#c9d5ee"))]
+    rnd = random.Random(12)
+    for y in range(24):
+        for x in range(w):
+            op[x, y] = gok + (255,)
+    for sira, (taban, adim) in enumerate(((17, 11), (23, 13))):
+        x = -4 - sira * 5
+        while x < w + 8:
+            boy = rnd.randrange(14, 19)
+            for i in range(boy):
+                kat = i % 6
+                yari = 1 + (i // 6) * 2 + kat * 0.75
+                for dx in range(-int(yari), int(yari) + 1):
+                    px_, py_ = x + dx, taban - boy + i
+                    if 0 <= px_ < w and 0 <= py_ < 24:
+                        uc = kat >= 4 and abs(dx) >= int(yari) - 1
+                        ust = kat <= 1 and i // 6 < 3 and dx <= 0
+                        op[px_, py_] = (kar[0] if ust else kar[1] if uc else govde[(sira + (dx > 0)) % 2]) + (255,)
+            x += adim + rnd.randrange(-2, 3)
+
+
 def zemin():
     for ad, gece in (("koyZeminGunduz", False), ("koyZeminGece", True)):
         im = ac(ad)
@@ -109,15 +134,13 @@ def zemin():
                     l = isik(p)
                     cim = yesil(p) or (gece and y > 22 and p[2] > p[0] * 1.3 and l < 40)
                     if mevsim == "Kis":
-                        acik, koyu = ((108, 122, 170), (78, 90, 138)) if gece else ((236, 241, 252), (196, 208, 236))
-                        if y < 22 and not cim:
-                            if rnd.random() < 0.3:
-                                op[x, y] = koyu + (255,)
-                        elif cim:
+                        acik, koyu = ((108, 122, 170), (90, 103, 152)) if gece else ((236, 241, 252), (212, 222, 243))
+                        if cim or y < 24:
                             esik = 45 if gece else 90
-                            op[x, y] = (acik if l > esik or rnd.random() < 0.12 else koyu) + (255,)
+                            op[x, y] = (acik if l > esik else koyu) + (255,)
                         else:
-                            k = 0.62 if rnd.random() < 0.3 else 0.25
+                            # Yollar ve meydan: ince, düzgün bir kar örtüsü; taşların çizgisi seçilir.
+                            k = 0.42 if l > (50 if gece else 120) else 0.3
                             op[x, y] = tuple(int(a * (1 - k) + b * k) for a, b in zip(p, acik)) + (255,)
                     elif cim:
                         # Sonbahar: çimen solar, yer yer yaprak düşer.
@@ -127,24 +150,100 @@ def zemin():
                             op[x, y] = tuple(int(v * (0.5 if gece else 1)) for v in c) + (255,)
                         else:
                             op[x, y] = (min(255, int(p[0] * 1.45 + 14)), int(p[1] * 0.9), int(p[2] * 0.72), 255)
+            if mevsim == "Kis":
+                cam_sirasi(op, w, gece)
             yaz(out.convert("RGB"), f"{ad}{mevsim}")
 
 
+def karik_yatagi(w, h, satir, kis, sinir="#2a1a18"):
+    """Üstten görünen toprak yatak: yuvarlak köşe, düzenli karıklar, kışın sırtlarda kar."""
+    im = Image.new("RGBA", (w, h))
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle((0, 0, w - 1, h - 1), 4, fill=rgb(sinir) + (255,))
+    d.rounded_rectangle((1, 1, w - 2, h - 3), 3, fill=rgb("#5b3a2a") + (255,))
+    rnd = random.Random(w * h + kis)
+    adim = (h - 4) / satir
+    for i in range(satir):
+        y0 = int(2 + i * adim)
+        sirt = max(2, int(adim * 0.5))
+        for x in range(2, w - 2):
+            dalga = 1 if (x // 7 + i) % 3 == 0 else 0
+            for y in range(y0 + dalga, min(h - 3, y0 + dalga + sirt)):
+                ust = y == y0 + dalga
+                renk = "#8a5c3c" if ust else "#744a32"
+                if kis and y - y0 - dalga < max(1, sirt - 1):
+                    renk = "#eef2fc" if ust else "#cbd6ee"
+                if rnd.random() < 0.05:
+                    renk = "#5b3a2a" if not kis else "#b9c6e6"
+                im.putpixel((x, y), rgb(renk) + (255,))
+    return im
+
+
+FILIZ = ["y..y", ".yY.", ".Y.."]
+LAHANA = ["..yy..", ".yhhy.", "yhyyhy", "YyyyyY", ".YYYY."]
+
+
+def damga(im, desen, x, y, koyu=False):
+    for j, s in enumerate(desen):
+        for i, c in enumerate(s):
+            if c != "." and 0 <= x + i < im.width and 0 <= y + j < im.height:
+                renk = {"y": "#5fa052", "Y": "#2d5a3a", "h": "#a5cf6b"}[c]
+                im.putpixel((x + i, y + j), rgb(renk) + (255,))
+
+
 def bahceler():
-    """Kışın bahçe: toprağın üstünü ince kar kaplar, ekinlerin yeşili altından seçilir."""
-    for ad in ("bahceToprak", "bahceFiliz", "bahce"):
-        im = ac(ad)
-        px = im.load()
-        rnd = random.Random(ad)
-        for y in range(im.height):
-            for x in range(im.width):
-                p = px[x, y]
-                if p[3] >= 128:
-                    # Her altı satırda bir satır karık: toprak karın arasından görünür.
-                    karik = y % 6 == 3 and rnd.random() < 0.8
-                    k = 0.25 if yesil(p) else 0.5 if karik else rnd.choice([0.86, 0.9, 0.96])
-                    px[x, y] = tuple(int(a * (1 - k) + b * k) for a, b in zip(p, (232, 238, 252))) + (255,)
-        yaz(im, f"{ad}Kar")
+    """Evlerin arkasındaki bahçe: çıplak, filizli ve büyümüş; hepsi aynı düzende."""
+    for kis in (False, True):
+        for ad in ("bahceToprak", "bahceFiliz", "bahce"):
+            im = karik_yatagi(84, 59, 6, kis)
+            for i in range(6):
+                y = int(2 + i * 55 / 6)
+                if ad == "bahceFiliz":
+                    for x in range(6 + (i % 2) * 4, 78, 9):
+                        damga(im, FILIZ, x, y - 1)
+                elif ad == "bahce":
+                    for x in range(4 + (i % 2) * 5, 76, 10):
+                        damga(im, LAHANA, x, y - 1)
+            yaz(im, ad + ("Kar" if kis else ""))
+
+
+def tarla():
+    """Gece tarla oyununun parçaları: çim zemin, ekin yatağı, çit ve su damlası."""
+    for ek, acik, koyu, tuft in (("", "#24493f", "#1f4038", "#3a6a4c"), ("Guz", "#4a4426", "#413b22", "#8a5a30"), ("Kis", "#7482b4", "#6976a8", "#93a1cf")):
+        rnd = random.Random("tarla" + ek)
+        im = Image.new("RGBA", (96, 96), rgb(acik) + (255,))
+        for _ in range(5):
+            cx, cy = rnd.randrange(96), rnd.randrange(96)
+            for x in range(-9, 10):
+                for y in range(-5, 6):
+                    if (x / 9) ** 2 + (y / 5) ** 2 < 0.9 + rnd.random() * 0.25:
+                        im.putpixel(((cx + x) % 96, (cy + y) % 96), rgb(koyu) + (255,))
+        for _ in range(46):
+            x, y = rnd.randrange(95), rnd.randrange(94)
+            for dx, dy in ((0, 0), (0, 1), (1, 1)):
+                im.putpixel((x + dx, y + dy), rgb(tuft) + (255,))
+        yaz(im, f"tarlaZemin{ek}")
+        if ek != "Guz":
+            yaz(karik_yatagi(64, 44, 4, False, "#dbe4f6" if ek else "#2a1a18"), f"tarlaYatak{ek}")
+        cit = Image.new("RGBA", (32, 22))
+        d = ImageDraw.Draw(cit)
+        for y in (7, 14):
+            d.rectangle((0, y, 31, y + 3), fill=rgb("#2a1a18"))
+            d.rectangle((0, y, 31, y + 2), fill=rgb("#7a5136"))
+            d.line((0, y, 31, y), fill=rgb("#f4f7ff" if ek == "Kis" else "#9a6b45"))
+        for x in (4, 20):
+            d.rectangle((x, 2, x + 7, 21), fill=rgb("#2a1a18"))
+            d.rectangle((x + 1, 3, x + 6, 20), fill=rgb("#8a5c3c"))
+            d.line((x + 2, 4, x + 2, 20), fill=rgb("#a9764c"))
+            d.rectangle((x + 1, 2, x + 6, 4), fill=rgb("#f4f7ff" if ek == "Kis" else "#a9764c"))
+        if ek != "Guz":
+            yaz(cit, f"tarlaCit{ek}")
+    damla = Image.new("RGBA", (16, 18))
+    for y, s in enumerate(["......kk........", ".....kbbk.......", "....kbbbbk......", "....kbwbbk......", "...kbwbbbbk.....", "..kbwwbbbbbk....", "..kbwbbbbbBk....", ".kbbwbbbbbBBk...", ".kbbbbbbbbBBk...", ".kbbbbbbbBBBk...", "..kbbbbbBBBk....", "...kBBBBBBk.....", "....kkkkkk......"]):
+        for x, c in enumerate(s):
+            if c != ".":
+                damla.putpixel((x, y), rgb({"k": "#14203c", "b": "#6fb7f2", "B": "#3f7fc4", "w": "#eaf6ff"}[c]) + (255,))
+    yaz(damla.crop((0, 0, 14, 13)), "damla")
 
 
 RENK = {
@@ -259,5 +358,5 @@ def simge():
     genis.resize((512, 512), Image.NEAREST).save(KOK / "icons" / "icon-maskable-512.png", optimize=True)
 
 
-for adim in (evler, zemin, bahceler, susler, hava, simge):
+for adim in (evler, zemin, bahceler, tarla, susler, hava, simge):
     adim()

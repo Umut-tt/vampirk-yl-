@@ -46,9 +46,7 @@ async function inspectLayout(page: Page, phase: string) {
       })(),
     }));
     expect(dimensions.width, `${phase} horizontal overflow at ${viewport.width}x${viewport.height}`).toBeLessThanOrEqual(viewport.width);
-    if (viewport.width > viewport.height) {
-      expect(dimensions.height, `${phase} vertical overflow at ${viewport.width}x${viewport.height}`).toBeLessThanOrEqual(viewport.height);
-    }
+    expect(dimensions.height, `${phase} vertical overflow at ${viewport.width}x${viewport.height}`).toBeLessThanOrEqual(viewport.height);
     if (viewport.height <= 500 && phase === "Köy meydanı") {
       const startButton = page.getByRole("button", { name: /Gizli rolleri dağıt/ });
       const bounds = await startButton.boundingBox();
@@ -60,10 +58,19 @@ async function inspectLayout(page: Page, phase: string) {
       expect(actions, `role actions missing at ${viewport.width}x${viewport.height}`).not.toBeNull();
       expect(actions!.y + actions!.height, `role actions clipped at ${viewport.width}x${viewport.height}: ${JSON.stringify(dimensions.flipCard)}`).toBeLessThanOrEqual(viewport.height);
     }
-    const rail = await page.locator(".players-panel").boundingBox();
-    expect(rail).not.toBeNull();
-    expect(rail!.x).toBeGreaterThanOrEqual(0);
-    expect(rail!.x + rail!.width).toBeLessThanOrEqual(viewport.width);
+    // Rol kartı ve oyun sonu ekranı köyü göstermez; diğer fazlarda köy paneli ekrana tam sığar.
+    if (phase !== "Gizli rol kartı" && phase !== "Oyun sona erdi") {
+      const rail = await page.locator(".players-panel").boundingBox();
+      expect(rail).not.toBeNull();
+      expect(rail!.x).toBeGreaterThanOrEqual(0);
+      expect(rail!.x + rail!.width).toBeLessThanOrEqual(viewport.width);
+      expect(rail!.y + rail!.height).toBeLessThanOrEqual(viewport.height);
+    }
+    const actions = page.locator(".phase-actions");
+    if (await actions.count()) {
+      const box = await actions.boundingBox();
+      expect(box!.y + box!.height, `${phase} buttons clipped at ${viewport.width}x${viewport.height}`).toBeLessThanOrEqual(viewport.height);
+    }
     if (viewport.width === 844 || viewport.width === 1280) {
       await page.screenshot({ path: `test-results/phase-${phase.toLocaleLowerCase("tr").replaceAll(" ", "-")}-${viewport.width}x${viewport.height}.png` });
     }
@@ -82,7 +89,6 @@ test("all room phases fit landscape viewports and retain the portrait fallback",
       vampireCount: 1,
       doctorCount: 1,
       reward: "garlic",
-      isPro: true,
       extraRoles: ["HUNTER"],
       avatar: avatars[0],
     },

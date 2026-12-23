@@ -86,6 +86,7 @@ async function loadRoom(code: string) {
       ...player,
       exit: player.exit ?? (player.alive ? null : "killed"),
       left: player.left ?? false,
+      points: player.points ?? 0,
       seerNotes: player.seerNotes ?? [],
       avatarLocked: player.avatarLocked ?? (storedState.phase !== "LOBBY"),
       cosmetics: {
@@ -160,8 +161,6 @@ export async function createGameRoom(input: {
   vampireCount: number;
   doctorCount: number;
   reward: Reward;
-  isPro?: boolean;
-  extrasUnlockedByAd?: boolean;
   extraRoles?: RoomState["settings"]["extraRoles"];
   avatar?: string;
   avatarConfig?: unknown;

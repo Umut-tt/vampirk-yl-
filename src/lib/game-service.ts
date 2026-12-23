@@ -16,8 +16,6 @@ export interface GameService {
     vampireCount: number;
     doctorCount: number;
     reward: Reward;
-    isPro: boolean;
-    extrasUnlockedByAd: boolean;
     extraRoles: ExtraRole[];
     avatar?: string;
     avatarConfig?: AvatarConfig;

@@ -1,35 +1,35 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import type { ExtraRole, MiniGameMode, PlayerView, Reward, RoomView } from "@/lib/game";
+import type { ExtraRole, PlayerView, Reward, RoomView } from "@/lib/game";
 import type { AvatarConfig } from "@/lib/player-avatars";
-import { DEFAULT_AVATAR_CONFIG, PLAYER_AVATARS, PLAYER_AVATAR_NAMES, type PlayerAvatarId } from "@/lib/player-avatars";
-import { FARM_PLOT_POINTS } from "@/lib/farm-config";
+import { DEFAULT_AVATAR_CONFIG, PLAYER_AVATARS } from "@/lib/player-avatars";
+import { fieldGameMs } from "@/lib/night-games";
 import { validatePlayerName } from "@/lib/player-name";
 import { DEFAULT_VILLAGE_NAME } from "@/lib/game-constants";
 import { GameServiceError, httpGameService } from "@/lib/game-service";
 import { QRCodeSVG } from "qrcode.react";
-import { AvatarPicker, AvatarPreview, GarlicArtwork, PlayerAvatar, ROLE_BRIEFS, ROLE_NAMES, VillageCharacters } from "@/components/player-art";
+import { AvatarPicker, AvatarPreview, GarlicArtwork, PlayerAvatar, ROLE_BRIEFS, ROLE_NAMES } from "@/components/player-art";
 import { subscribeToRoom } from "@/lib/supabase-browser";
 import { NarratorAudioManager } from "@/lib/narrator-audio";
 import type { NarratorCue } from "@/lib/narrator-assets";
-import { CropGrow } from "@/components/CropGrow";
 import { DayNightScene, type Scene } from "@/components/DayNightScene";
 import { ExileScene } from "@/components/ExileScene";
 import { FlipCard } from "@/components/FlipCard";
 import { GameSummary, RewardLine } from "@/components/GameSummary";
+import { NightField } from "@/components/NightField";
+import { FarmRanking, ResultCards, RoleGallery, VoteBars } from "@/components/ResultCards";
 import { HouseEditor, HouseLayers, HouseOrnaments } from "@/components/HouseDecor";
 import { HowToPlay } from "@/components/HowToPlay";
 import { ProgressPanel } from "@/components/ProgressPanel";
 import { RolePeek } from "@/components/RolePeek";
 import { WeatherLayer } from "@/components/WeatherLayer";
-import { PixelImg } from "@/components/PixelImg";
 import { sfx } from "@/lib/sfx";
 import type { HouseConfig } from "@/lib/house-cosmetics";
 import { readHousePreference, readProgress, recordGame, saveHousePreference, type GameReward } from "@/lib/progress";
 import { groundArt, seasonFor } from "@/lib/season";
 import { useWakeLock } from "@/lib/use-wake-lock";
-import { asset } from "@/lib/game-assets";
+import { asset, cardFor } from "@/lib/game-assets";
 import { villageLayout, type VillageSlot } from "@/lib/village-layout";
 import { addBots, forgetBots, loadBots, stepBots, TEST_BOTS_ENABLED, type TestBot } from "@/lib/test-bots";
 
@@ -354,206 +354,10 @@ function NarratorControl({ room }: { room: RoomView }) {
   );
 }
 
-const FARM_PLOTS = FARM_PLOT_POINTS.map((_, index) => index);
+/** Gece başlayınca rolüne göre seçim yapmak için kısa bir süre, sonra tarla oyunu; oyun bitince sonuç birkaç saniye kalır. */
+const FIELD_DELAY_MS = 5_500;
+const FIELD_RESULT_MS = 2_500;
 const CHOICE_ACTIONS = new Set(["night-action", "witch-heal", "witch-poison", "vote", "hunter-shot"]);
-
-function FieldGame({
-  players,
-  mode,
-  active,
-  elapsedMs,
-  night,
-  cropCount,
-  beaverCount,
-  score,
-  seed,
-  hostSound,
-  onScore,
-}: {
-  players: PlayerView[];
-  mode: MiniGameMode;
-  active: boolean;
-  elapsedMs: number;
-  night: number;
-  cropCount: number;
-  beaverCount: number;
-  score: number;
-  seed: number;
-  hostSound: boolean;
-  onScore: (score: number) => void;
-}) {
-  const [markedPlots, setMarkedPlots] = useState<Set<number>>(() => new Set());
-  const [displayScore, setDisplayScore] = useState(score);
-  const [animationElapsedMs, setAnimationElapsedMs] = useState(elapsedMs);
-  const [sweeping, setSweeping] = useState(false);
-  const [pointer, setPointer] = useState({ x: 88, y: 80 });
-  const [hitSpawn, setHitSpawn] = useState<number | null>(null);
-  const [harvestingPlot, setHarvestingPlot] = useState<number | null>(null);
-  const markedPlotsRef = useRef(new Set<number>());
-  const scoredSpawnRef = useRef(-1);
-  const scoreRef = useRef(score);
-  const sweepingRef = useRef(false);
-  const escapedSpawnRef = useRef(-1);
-
-  useEffect(() => {
-    scoreRef.current = Math.max(scoreRef.current, score);
-    setDisplayScore(scoreRef.current);
-  }, [score]);
-
-  useEffect(() => {
-    const timerStartedAt = Date.now() - elapsedMs;
-    setAnimationElapsedMs(elapsedMs);
-    if (!active) return;
-    const interval = window.setInterval(() => {
-      setAnimationElapsedMs(Date.now() - timerStartedAt);
-    }, 100);
-    return () => window.clearInterval(interval);
-  }, [active, elapsedMs]);
-
-  const spawnNumber = mode === "defend" ? Math.floor(animationElapsedMs / 1000) : -1;
-  const spawnProgress = mode === "defend" ? animationElapsedMs % 1000 : 0;
-  const beaverVisible = active && spawnNumber >= 0 && spawnNumber < beaverCount && spawnProgress < 760;
-  const beaverEscaping = active && spawnNumber >= 0 && spawnNumber < beaverCount && spawnProgress >= 760;
-  useEffect(() => {
-    if (beaverEscaping && escapedSpawnRef.current !== spawnNumber) {
-      escapedSpawnRef.current = spawnNumber;
-      sfx.play("escape");
-    }
-  }, [beaverEscaping, spawnNumber]);
-  const beaverPlot = (spawnNumber * 7 + seed) % FARM_PLOTS.length;
-  const title = mode === "plant" ? "Hasat ek" : mode === "defend" ? "Kunduzları kov" : "Hasadı biç";
-  const timeLeft = Math.max(0, Math.ceil((13_000 - animationElapsedMs) / 1000));
-  const instruction = mode === "plant"
-    ? "Boş tarlaya dokun: ekilen her parça sonraki gecenin kunduzlarını ve hasat miktarını artırır."
-    : mode === "defend"
-      ? "Görünen kunduza dokun. Vurdukların hasadı korur; ıskaladıkların kaçıp gider."
-      : "Orağı basılı tutup ekinlerin üzerinden sürükle veya her ekine ayrı ayrı dokun.";
-
-  function addPoint() {
-    const next = scoreRef.current + 1;
-    scoreRef.current = next;
-    setDisplayScore(next);
-    onScore(next);
-    if (mode === "plant") sfx.play("plant");
-    else if (mode === "defend") sfx.play("whack");
-    else if (hostSound) sfx.play("harvest");
-  }
-
-  function markPlot(index: number) {
-    if (!active) return;
-    if (mode === "defend") {
-      if (!beaverVisible || index !== beaverPlot || scoredSpawnRef.current === spawnNumber) return;
-      scoredSpawnRef.current = spawnNumber;
-      setHitSpawn(spawnNumber);
-      addPoint();
-      return;
-    }
-
-    if (mode === "harvest" && index >= cropCount) return;
-    if (markedPlotsRef.current.has(index)) return;
-    markedPlotsRef.current.add(index);
-    setMarkedPlots(new Set(markedPlotsRef.current));
-    if (mode === "harvest") {
-      setHarvestingPlot(index);
-      window.setTimeout(() => {
-        setHarvestingPlot((current) => current === index ? null : current);
-      }, 380);
-    }
-    addPoint();
-  }
-
-  function handlePointer(event: React.PointerEvent<HTMLDivElement>) {
-    const rect = event.currentTarget.getBoundingClientRect();
-    setPointer({
-      x: ((event.clientX - rect.left) / rect.width) * 100,
-      y: ((event.clientY - rect.top) / rect.height) * 100,
-    });
-    const target = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>("[data-plot-index]") : null;
-    const index = Number(target?.dataset.plotIndex);
-    if (target && Number.isInteger(index)) markPlot(index);
-  }
-
-  function stopSweep() {
-    sweepingRef.current = false;
-    setSweeping(false);
-  }
-
-  const cropStage = Math.min(3, Math.floor(animationElapsedMs / 4000)) as 0 | 1 | 2 | 3;
-  const hitCount = mode === "plant" ? FARM_PLOTS.length : mode === "harvest" ? cropCount : FARM_PLOTS.length;
-  return (
-    <div
-      className={`field-game-overlay mode-${mode}${sweeping ? " is-sweeping" : ""}`}
-      onPointerDown={(event) => {
-        event.preventDefault();
-        sweepingRef.current = true;
-        setSweeping(true);
-        handlePointer(event);
-      }}
-      onPointerMove={(event) => {
-        if (sweepingRef.current) handlePointer(event);
-      }}
-      onPointerUp={stopSweep}
-      onPointerCancel={stopSweep}
-      onPointerLeave={stopSweep}
-      role="group"
-      aria-label={`Gece mini oyunu: ${title}`}
-    >
-      <VillageCharacters players={players} />
-      <div className="field-game-heading">
-        <div><span className="mini-label">Gece {night} · {mode === "plant" ? "ekim" : mode === "defend" ? "koruma" : "hasat"}</span><strong>{title}</strong></div>
-        <div className="field-game-hud">
-          <span className="score-chip">Süre 00:{String(timeLeft).padStart(2, "0")}</span>
-          <span className="score-chip">Puan {displayScore}</span>
-          {mode === "defend" && <span className="score-chip">Vurulan {Math.min(beaverCount, displayScore)}/{beaverCount}</span>}
-        </div>
-      </div>
-      <div className="farm-board">
-        {FARM_PLOTS.slice(0, hitCount).map((index) => {
-          const marked = markedPlots.has(index);
-          const activeBeaver = mode === "defend" && index === beaverPlot && beaverVisible;
-          const escapedBeaver = mode === "defend" && index === beaverPlot && beaverEscaping && hitSpawn !== spawnNumber;
-          const hitBeaver = mode === "defend" && index === beaverPlot && hitSpawn === spawnNumber;
-          const { x, y } = FARM_PLOT_POINTS[index];
-          return (
-            <button
-              type="button"
-              key={index}
-              data-plot-index={index}
-              className={`farm-plot${marked ? " marked" : ""}${activeBeaver ? " has-beaver" : ""}${hitBeaver ? " hit-beaver" : ""}${escapedBeaver ? " escaped" : ""}`}
-              style={{ left: `${x * 100}%`, top: `${y * 100}%` }}
-              aria-label={mode === "defend"
-                ? hitBeaver ? "Kunduz vuruldu" : escapedBeaver ? "Kunduz kaçtı" : activeBeaver ? "Kunduza vur" : "Tarla noktası"
-                : `${mode === "plant" ? "Ekin ek" : "Hasadı topla"} ${index + 1}`}
-              aria-pressed={marked || activeBeaver}
-              onClick={(event) => { if (event.detail === 0) markPlot(index); }}
-            >
-              {mode === "defend"
-                ? activeBeaver || hitBeaver
-                  ? <PixelImg name={hitBeaver ? "vurulmusKundur" : "kudnuz"} scale={1} alt="" />
-                  : escapedBeaver
-                    ? <PixelImg name="kacanKunduz" scale={1} alt="" />
-                    : <span className="farm-empty-plot" />
-                : mode === "plant"
-                  ? marked ? <CropGrow stage={cropStage} scale={1} /> : <PixelImg name="ekinBaslangic" scale={1} alt="" />
-                  : marked
-                    ? harvestingPlot === index
-                      ? <span className="farm-harvest-effect"><PixelImg name="ekinAnimasyon" scale={1} alt="" /><PixelImg name="ekinTopla" scale={1} alt="" /></span>
-                      : <PixelImg name="ekinToplanmis" scale={1} alt="" />
-                    : <CropGrow stage={3} scale={1} />}
-            </button>
-          );
-        })}
-        {mode === "harvest" && <span className="farm-sickle" style={{ left: `${pointer.x}%`, top: `${pointer.y}%` }}>
-          <PixelImg name={sweeping ? "orakAnimasyon" : "orak"} scale={1} alt="" />
-        </span>}
-      </div>
-      <div className="field-game-footer">
-        <span>{instruction}</span>
-        {mode === "harvest" && <span className="score-chip">Korunan ekin {cropCount}</span>}
-      </div>
-    </div>
-  );
-}
 
 function Home({
   onEnter,
@@ -567,21 +371,18 @@ function Home({
   const [name, setName] = useState("");
   const [villageName, setVillageName] = useState("");
   const [code, setCode] = useState("");
-  const [vampires, setVampires] = useState(1);
-  const [doctors, setDoctors] = useState(1);
-  const [isPro, setIsPro] = useState(false);
-  const [extrasUnlockedByAd, setExtrasUnlockedByAd] = useState(false);
-  const [extraRoles, setExtraRoles] = useState<ExtraRole[]>([]);
-  const [reward, setReward] = useState<Reward>("garlic");
+  const [tab, setTab] = useState<"create" | "join">("create");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [mockAdOpen, setMockAdOpen] = useState(false);
   const [howToOpen, setHowToOpen] = useState(false);
   const nameValidation = validatePlayerName(name);
 
   useEffect(() => {
     const inviteCode = new URLSearchParams(window.location.search).get("room");
-    if (inviteCode) setCode(inviteCode.replace(/\D/g, "").slice(0, 4));
+    if (inviteCode) {
+      setCode(inviteCode.replace(/\D/g, "").slice(0, 4));
+      setTab("join");
+    }
   }, []);
 
   async function submit(event: FormEvent, action: "create" | "join") {
@@ -598,12 +399,10 @@ function Home({
         ? await httpGameService.createRoom({
           name: nameValidation.value,
           villageName,
-          vampireCount: vampires,
-          doctorCount: doctors,
-          reward,
-          isPro,
-          extrasUnlockedByAd,
-          extraRoles,
+          vampireCount: 1,
+          doctorCount: 1,
+          reward: "garlic",
+          extraRoles: [],
           avatar: avatarPreference.avatar,
           avatarConfig: avatarPreference.avatarConfig,
           house: readHousePreference(),
@@ -620,106 +419,37 @@ function Home({
   }
 
   return (
-    <main className="app-shell home-screen">
-      <header className="topbar">
-        <div className="brand"><span className="brand-mark">✦</span><strong>Vampir Köylü</strong></div>
-        <div className="home-header-actions">
-          <SoundToggle muted={muted} onToggle={onToggleMute} />
-          <button className="button button-secondary button-small" type="button" onClick={() => setHowToOpen(true)}>Nasıl oynanır?</button>
+    <main className="home">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img className="home-art" src={asset("koyAksam")} alt="" draggable={false} />
+      <WeatherLayer weather={seasonFor(new Date()).weather} />
+      <div className="home-inner">
+        <div className="home-hero">
+          <h1>Vampir Köylü</h1>
+          <p>Aynı masada, herkes kendi telefonunda. Gece vampirler avlanır, gündüz köy karar verir.</p>
+          <div className="home-links">
+            <button className="button button-secondary button-small" type="button" onClick={() => setHowToOpen(true)}>Nasıl oynanır?</button>
+            <SoundToggle muted={muted} onToggle={onToggleMute} />
+          </div>
         </div>
-      </header>
-      <div className="main-wrap">
-        <span className="eyebrow">Kurucunun masası</span>
-        <h1>Köyünü kur.<br /><span style={{ color: "var(--gold)" }}>Masayı başlat.</span></h1>
-        <p className="lead">Kurucu olarak köyü ve rolleri hazırla; diğer oyuncular davet koduyla katılsın.</p>
-        <div className="home-grid">
-          <section className="panel panel-pad">
-            <div className="panel-heading"><h2>Yeni bir köy kur</h2><span className="tag">Kurucu</span></div>
-            <form onSubmit={(event) => submit(event, "create")}>
-              <div className="field"><label htmlFor="host-name">Köylü adın</label><input id="host-name" className="input" value={name} onChange={(event) => setName(event.target.value)} maxLength={32} required placeholder="Örn. Ayşe" />{name && nameValidation.error && <span className="form-error">{nameValidation.error}</span>}</div>
-              <div className="field"><label htmlFor="village-name">Köy adı</label><input id="village-name" className="input" value={villageName} onChange={(event) => setVillageName(event.target.value)} maxLength={32} placeholder={DEFAULT_VILLAGE_NAME} /></div>
-              <div className="field-label">Gizli roller</div>
-              <div className="role-grid role-grid-core">
-                <div className="role-setting"><label htmlFor="vampires">Vampir</label><input id="vampires" type="number" min={1} max={4} value={vampires} onChange={(event) => setVampires(Number(event.target.value))} /></div>
-                <div className="role-setting"><label htmlFor="doctors">Doktor</label><input id="doctors" type="number" min={0} max={2} value={doctors} onChange={(event) => setDoctors(Number(event.target.value))} /></div>
-              </div>
-              <div className="field"><label htmlFor="reward">Hasat birincisi ödülü</label><select id="reward" className="select" value={reward} onChange={(event) => setReward(event.target.value as Reward)}><option value="garlic">Sarımsak — sonraki gece koruma</option><option value="vote_weight">Ek oy — sonraki oylamada +1 ağırlık</option></select></div>
-              <details className="setup-extras room-settings">
-                <summary>Ekstra roller<span>{extraRoles.length ? `${extraRoles.length} seçili` : "İsteğe bağlı"}</span></summary>
-                <div className="extra-roles-heading">
-                  <div><span className="field-label">Ekstra roller</span><p className="note">Her seçilen rol için bir oyuncu daha gerekir.</p></div>
-                  <span className={`tag${isPro || extrasUnlockedByAd ? "" : " tag-locked"}`}>{isPro ? "Pro test" : extrasUnlockedByAd ? "Bu oyun açık" : "Kilitli"}</span>
-                </div>
-                <div className="setup-entitlements">
-                  <label className="setup-pro-toggle" htmlFor="host-pro">
-                    <input
-                      id="host-pro"
-                      type="checkbox"
-                      checked={isPro}
-                      onChange={(event) => {
-                        setIsPro(event.target.checked);
-                        if (!event.target.checked && !extrasUnlockedByAd) setExtraRoles([]);
-                      }}
-                    />
-                    <span>Pro test erişimini aç</span>
-                  </label>
-                  {!isPro && !extrasUnlockedByAd && <button className="button button-secondary button-small setup-ad-button" type="button" onClick={() => setMockAdOpen(true)}>Reklam izle · bu oyunda aç</button>}
-                  {!isPro && extrasUnlockedByAd && <span className="setup-ad-unlocked">Reklamla açıldı ✓</span>}
-                </div>
-                <div className="extra-role-grid">
-                  {EXTRA_ROLES.map((role) => <label className={`extra-role-option${!isPro && !extrasUnlockedByAd ? " locked" : ""}`} key={role.id}>
-                    <input
-                      type="checkbox"
-                      checked={extraRoles.includes(role.id)}
-                      disabled={!isPro && !extrasUnlockedByAd}
-                      onChange={(event) => {
-                        setExtraRoles((current) => event.target.checked
-                          ? [...current, role.id]
-                          : current.filter((selected) => selected !== role.id));
-                      }}
-                    />
-                    <span><strong>{role.name}</strong><small>{role.summary}</small></span>
-                  </label>)}
-                </div>
-              </details>
-              {error && <div className="form-error">{error}</div>}
-              <button className="button setup-create-button" type="submit" disabled={busy}>{busy ? "Köy kuruluyor…" : "Köyü kur · davet kodu al"}</button>
-            </form>
-            <p className="note">Temel roller ücretsizdir. Pro test anahtarı ekstra rolleri bu odada açar; değilse kurucu lobide tek oyunluk reklam kilidini kullanabilir.</p>
-          </section>
-          <section className="panel panel-pad">
-            <div className="panel-heading"><h2>Köye katıl</h2><span className="tag">Oyuncu</span></div>
-            <p className="lead" style={{ fontSize: 12 }}>Kurucudan 4 haneli oda kodunu al veya davet bağlantısını aç.</p>
-            <form onSubmit={(event) => submit(event, "join")}>
-              <div className="field"><label htmlFor="join-name">Köylü adın</label><input id="join-name" className="input" value={name} onChange={(event) => setName(event.target.value)} maxLength={32} required placeholder="Masadaki adın" />{name && nameValidation.error && <span className="form-error">{nameValidation.error}</span>}</div>
-              <div className="field"><label htmlFor="room-code">Oda kodu</label><input id="room-code" className="input" value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 4))} inputMode="numeric" pattern="[0-9]{4}" required placeholder="0000" /></div>
-              {error && <div className="form-error">{error}</div>}
-              <button className="button button-secondary" type="submit" disabled={busy}>Köye katıl</button>
-            </form>
-            <div className="join-box"><span className="mini-label">Gizlilik</span><p className="note">Roller ve gece seçimleri sunucuda tutulur. Diğer oyuncular yalnızca oyun fazı sonuçlandığında gerekli bilgileri görür.</p></div>
-          </section>
+        <div className="home-forms">
+          <div className="tabs" role="tablist" aria-label="Köye gir">
+            <button type="button" role="tab" aria-selected={tab === "create"} onClick={() => { setTab("create"); setError(""); }}>Köy kur</button>
+            <button type="button" role="tab" aria-selected={tab === "join"} onClick={() => { setTab("join"); setError(""); }}>Köye katıl</button>
+          </div>
+          <form className="home-form panel" onSubmit={(event) => submit(event, tab)}>
+            <div className="field"><label htmlFor="player-name">Adın</label><input id="player-name" className="input" value={name} onChange={(event) => setName(event.target.value)} maxLength={32} required autoComplete="nickname" placeholder="Masadaki adın" />{name && nameValidation.error && <span className="form-error">{nameValidation.error}</span>}</div>
+            {tab === "create"
+              ? <div className="field"><label htmlFor="village-name">Köyün adı</label><input id="village-name" className="input" value={villageName} onChange={(event) => setVillageName(event.target.value)} maxLength={32} placeholder={DEFAULT_VILLAGE_NAME} /></div>
+              : <div className="field"><label htmlFor="room-code">Oda kodu</label><input id="room-code" className="input code-input" value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 4))} inputMode="numeric" autoComplete="off" pattern="[0-9]{4}" required placeholder="0000" /></div>}
+            {error && <div className="form-error" role="alert">{error}</div>}
+            <button className="button" type="submit" disabled={busy}>{busy ? "Bağlanıyor…" : tab === "create" ? "Köyü kur" : "Köye katıl"}</button>
+            <p className="note">{tab === "create" ? "Rolleri ve süreleri sonraki ekranda seçersin. En az 4 kişi gerekir." : "Kod, köyü kuran kişinin ekranında yazar. Karekodu da okutabilirsin."}</p>
+          </form>
+          <ProgressPanel />
         </div>
-        <ProgressPanel />
-        <p className="footer-note">Aynı masada, herkes kendi telefonunda · Aynı odadaki cihazlar eşitlenir</p>
       </div>
       {howToOpen && <HowToPlay onClose={() => setHowToOpen(false)} />}
-      {mockAdOpen && <div className="modal-backdrop" role="presentation" onClick={(event) => {
-        if (event.target === event.currentTarget) setMockAdOpen(false);
-      }}>
-        <section className="mock-ad-modal panel" role="dialog" aria-modal="true" aria-labelledby="setup-ad-title">
-          <span className="eyebrow">Ödüllü reklam · simülasyon</span>
-          <h2 id="setup-ad-title">Ekstra rolleri bu oyun için aç</h2>
-          <p>Bu prototipte gerçek reklam gösterilmez. Simülasyonu tamamlayınca kurulum sırasında ekstra rolleri seçebilirsin.</p>
-          <div className="mock-ad-card"><span className="role-card-pixel-mark">✦</span><strong>Tek oyunluk erişim</strong><small>Gerçek reklam entegrasyonu henüz bağlı değil</small></div>
-          <div className="game-actions">
-            <button className="button button-small" type="button" onClick={() => {
-              setExtrasUnlockedByAd(true);
-              setMockAdOpen(false);
-            }}>Simülasyonu tamamla</button>
-            <button className="button button-secondary button-small" type="button" onClick={() => setMockAdOpen(false)}>Vazgeç</button>
-          </div>
-        </section>
-      </div>}
     </main>
   );
 }
@@ -742,8 +472,7 @@ function RoomScreen({
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
   const [now, setNow] = useState(Date.now());
-  const [fieldSceneReadyAt, setFieldSceneReadyAt] = useState<number | null>(null);
-  const [mockAdOpen, setMockAdOpen] = useState(false);
+  const [lobbyTab, setLobbyTab] = useState<"character" | "house" | "room">("character");
   const [witchMode, setWitchMode] = useState<"heal" | "poison">("heal");
   const [roleViewed, setRoleViewed] = useState(false);
   const [realtimeConnected, setRealtimeConnected] = useState(false);
@@ -813,8 +542,7 @@ function RoomScreen({
     if (room.phase === "LOBBY") {
       setRoleViewed(false);
       setWitchMode("heal");
-      setFieldSceneReadyAt(null);
-      setMockAdOpen(false);
+      setLobbyTab("character");
       setCopied(false);
       setNow(Date.now());
     }
@@ -891,7 +619,7 @@ function RoomScreen({
   }, [refresh, realtimeConnected]);
 
   useEffect(() => {
-    const interval = window.setInterval(() => setNow(Date.now()), 1000);
+    const interval = window.setInterval(() => setNow(Date.now()), 500);
     return () => window.clearInterval(interval);
   }, []);
 
@@ -940,19 +668,19 @@ function RoomScreen({
 
   // Hasat puanı her dokunuşta değil, en fazla yarım saniyede bir gönderilir; böylece aynı anda yapılan
   // gece seçimiyle sunucuda çakışma olmaz ve eski bir cevap seçimi silmez.
-  const latestScore = useRef(0);
+  const latestScore = useRef({ count: 0, points: 0 });
   const scoreTimer = useRef<number | null>(null);
   const actRef = useRef<typeof act | null>(null);
-  function sendScore(next: number) {
-    latestScore.current = Math.max(latestScore.current, next);
+  function sendScore(count: number, points: number) {
+    latestScore.current = { count, points };
     if (scoreTimer.current !== null) return;
     scoreTimer.current = window.setTimeout(() => {
       scoreTimer.current = null;
-      void actRef.current?.("score", latestScore.current);
+      void actRef.current?.("score", `${latestScore.current.count}/${latestScore.current.points}`);
     }, 450);
   }
   useEffect(() => {
-    latestScore.current = 0;
+    latestScore.current = { count: 0, points: 0 };
   }, [room.night]);
   useEffect(() => () => {
     if (scoreTimer.current !== null) window.clearTimeout(scoreTimer.current);
@@ -1018,22 +746,19 @@ function RoomScreen({
   }
 
   const timeLeft = room.deadline ? Math.max(0, Math.ceil((room.deadline - now - clockOffset) / 1000)) : 0;
-  const nightElapsedSeconds = room.phase === "NIGHT" ? room.settings.nightSeconds - timeLeft : 0;
-  const miniGameStart = Math.min(5, room.settings.nightSeconds);
-  const miniGameEnd = Math.min(room.settings.nightSeconds, miniGameStart + 1.6 + 13 + 0.4);
-  const miniGameWindowActive = room.phase === "NIGHT" &&
-    nightElapsedSeconds >= miniGameStart &&
-    nightElapsedSeconds < miniGameEnd;
-  const miniGameElapsedMs = fieldSceneReadyAt === null ? 0 : Math.max(0, now - fieldSceneReadyAt);
-  const miniGameSceneActive = miniGameWindowActive && fieldSceneReadyAt !== null && me.alive;
-  const miniGameActive = miniGameSceneActive && miniGameElapsedMs < 13_000;
-  const restingVillage = room.phase === "NIGHT" && nightElapsedSeconds >= miniGameEnd;
-  // Köy görünümü: tarla mini oyunu dışında köy sakinleri listesi, her oyuncunun evi olarak çizilir.
-  const villageMode = !miniGameSceneActive;
+  // Tarla oyunu sunucudaki gece saatine bağlıdır: herkes aynı anda başlar, sayfa yenilense de yerinden sürer.
+  const fieldMs = fieldGameMs(room.settings.nightSeconds);
+  const fieldStartsAt = (room.deadline ?? 0) - clockOffset - room.settings.nightSeconds * 1000 + FIELD_DELAY_MS;
+  const fieldWindow = room.phase === "NIGHT" && now >= fieldStartsAt && now < fieldStartsAt + fieldMs + FIELD_RESULT_MS;
+  const fieldActive = fieldWindow && me.alive;
+  const fieldDone = room.phase === "NIGHT" && now >= fieldStartsAt + fieldMs;
+  // Köy görünümü: tarla oyunu dışında köy sakinleri listesi, her oyuncunun evi olarak çizilir.
+  const villageMode = !fieldActive;
   const villageNight = room.phase === "NIGHT";
   const villageGathering = room.phase === "VOTING";
   const villageSlots = villageLayout(room.players.length);
   // Köy alanının ölçüsü CSS değişkeni olarak yazılır: evler ve yürüyüş bu birimlerle konumlanır.
+  const showVillage = room.phase !== "ROLE_REVEAL" && room.phase !== "GAME_OVER";
   const villageListRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const element = villageListRef.current;
@@ -1046,7 +771,7 @@ function RoomScreen({
     const observer = new ResizeObserver(update);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [villageMode]);
+  }, [villageMode, showVillage]);
   const currentTarget = room.myActionTarget;
   const title = room.phase === "LOBBY" ? "Köy meydanı"
     : room.phase === "ROLE_REVEAL" ? "Gizli rol kartı"
@@ -1054,18 +779,12 @@ function RoomScreen({
       : room.phase === "DAY_RESULT" ? "Gün doğdu"
         : room.phase === "VOTING" ? "Meydan oylaması"
           : room.phase === "HUNTER_CHOICE" ? "Avcının son sözü" : "Oyun sona erdi";
-  const scene: Scene = room.phase === "NIGHT" ? miniGameWindowActive ? "field" : "evening"
+  const scene: Scene = room.phase === "NIGHT" ? fieldWindow ? "field" : "evening"
     : room.phase === "ROLE_REVEAL" || room.phase === "HUNTER_CHOICE" ||
       (room.phase === "GAME_OVER" && room.winner === "VAMPIRES")
       ? "evening" : "morning";
 
-  useEffect(() => {
-    setFieldSceneReadyAt(null);
-  }, [room.night, scene]);
-
-  // Yatayda sağdaki köy sakinleri şeridi oyuncu sayısına göre 1, 2 veya 3 sütun olur.
-  const railCols = room.players.length <= 4 ? 1 : room.players.length <= 8 ? 2 : 3;
-  const [rotateHintClosed, setRotateHintClosed] = useState(false);
+  const railCols = room.players.length <= 4 ? 1 : room.players.length <= 10 ? 2 : 3;
 
   // Test botları (yalnızca geliştirme/önizleme): kurucunun sayfası açıkken botları oynatır.
   const [bots, setBots] = useState<TestBot[]>([]);
@@ -1102,27 +821,37 @@ function RoomScreen({
     : room.winner === "VAMPIRES" ? "Vampirler kazandı"
       : room.winner === "JESTER" ? "Soytarı tek başına kazandı" : "";
 
+  const lobbyNeeded = Math.max(4, room.settings.vampireCount + room.settings.doctorCount + room.settings.extraRoles.length + 1, room.settings.vampireCount * 2 + 1);
+  const allCharactersLocked = room.players.every((player) => player.avatarLocked);
+  const nameOf = (id: string) => room.players.find((player) => player.id === id)?.name ?? "?";
+  const outText = me.exit === "exiled" ? "Sürgün edildin" : me.exit === "left" ? "Oyundan çıktın" : "Öldün";
+
+  /** Fazın kaydırılabilir içeriği. Düğmeler ayrı bir şeritte, hep görünür yerde durur (phaseActions). */
   function phaseContent() {
     if (room.phase === "LOBBY") {
-      const needed = Math.max(4, room.settings.vampireCount + room.settings.doctorCount + room.settings.extraRoles.length + 1, room.settings.vampireCount * 2 + 1);
-      const allCharactersLocked = room.players.every((player) => player.avatarLocked);
-      return <div className="lobby-setup-grid">
-        <span className="eyebrow">Oyun öncesi · {room.players.length}/{needed} oyuncu gerekli</span>
-        <p className="village-title">{room.villageName}</p>
-        <h2>Herkes masada mı?</h2>
-        <p className="lobby-description">Oda kodunu paylaş, temel rolleri ayarla ve istersen kurucu hesabıyla ekstra rollerin kilidini aç.</p>
-        <div className="vote-list">
-          <span className="vote-pill">{room.settings.vampireCount} vampir</span>
-          <span className="vote-pill">{room.settings.doctorCount} doktor</span>
-          {room.settings.extraRoles.map((role) => <span className="vote-pill" key={role}>{ROLE_NAMES[role]}</span>)}
-          <span className="vote-pill">{room.settings.reward === "garlic" ? "Sarımsak ödülü" : "Ek oy ödülü"}</span>
-          <span className="vote-pill">Gece {room.settings.nightSeconds} sn</span>
-          {room.settings.discussionSeconds > 0 && <span className="vote-pill">Tartışma {room.settings.discussionSeconds / 60} dk</span>}
+      return <>
+        <div className="lobby-head">
+          <h2>Herkes masada mı?</h2>
+          <div className="vote-list">
+            <span className="vote-pill">{room.settings.vampireCount} vampir</span>
+            <span className="vote-pill">{room.settings.doctorCount} doktor</span>
+            {room.settings.extraRoles.map((role) => <span className="vote-pill" key={role}>{ROLE_NAMES[role]}</span>)}
+            <span className="vote-pill">{room.settings.reward === "garlic" ? "Sarımsak ödülü" : "Ek oy ödülü"}</span>
+            <span className="vote-pill">Gece {room.settings.nightSeconds} sn</span>
+            {room.settings.discussionSeconds > 0 && <span className="vote-pill">Tartışma {room.settings.discussionSeconds / 60} dk</span>}
+          </div>
         </div>
-        <section className="lobby-character-panel">
-          <div className="lobby-character-heading">
-            <div><span className="field-label">Karakter seçimi</span><p className="note">Her oyuncu boşta bir karakter seçip kilitlesin. Kilitli karakterler başkalarına kapanır.</p></div>
-            <span className="tag">{room.players.filter((player) => player.avatarLocked).length}/{room.players.length} kilitli</span>
+        <div className="tabs lobby-tabs" role="tablist" aria-label="Lobi">
+          <button type="button" role="tab" aria-selected={lobbyTab === "character"} onClick={() => setLobbyTab("character")}>Karakterim</button>
+          <button type="button" role="tab" aria-selected={lobbyTab === "house"} onClick={() => setLobbyTab("house")}>Evim</button>
+          {room.isHost && <button type="button" role="tab" aria-selected={lobbyTab === "room"} onClick={() => setLobbyTab("room")}>Oda ayarları</button>}
+        </div>
+        {lobbyTab === "character" && <section className="lobby-character-panel" role="tabpanel">
+          <div className="lobby-character-chosen">
+            <AvatarPreview avatar={me.cosmetics.avatar} name={me.name} />
+            {me.avatarLocked
+              ? <button className="button button-secondary button-small" disabled={avatarBusy} onClick={() => { void updateAvatar("unlock-avatar"); }}>Kilidi aç · değiştir</button>
+              : <button className="button button-small" disabled={avatarBusy} onClick={() => { void updateAvatar("lock-avatar"); }}>Seçimimi kilitle</button>}
           </div>
           {!me.avatarLocked && <AvatarPicker
             player={me}
@@ -1136,41 +865,23 @@ function RoomScreen({
               if (choice) void updateAvatar("choose-avatar", choice);
             }}
           />}
-          {me.avatarLocked
-            ? <div className="avatar-preview-row">
-                <PlayerAvatar player={me} />
-                <div><strong>{me.name}</strong><span>{PLAYER_AVATAR_NAMES[me.cosmetics.avatar as PlayerAvatarId] ?? "Köylü"}</span></div>
-              </div>
-            : <AvatarPreview avatar={me.cosmetics.avatar} name={me.name} />}
-          <div className="game-actions avatar-lock-actions">
-            {me.avatarLocked
-              ? <button className="button button-secondary button-small" disabled={avatarBusy} onClick={() => { void updateAvatar("unlock-avatar"); }}>Kilidi aç · değiştir</button>
-              : <button className="button button-small" disabled={avatarBusy} onClick={() => { void updateAvatar("lock-avatar"); }}>Seçimimi kilitle</button>}
-          </div>
-          <p className="note">{me.avatarLocked ? "Karakterin kilitlendi. Oyun başlamadan önce kilidi açıp değiştirebilirsin." : "Seçimin henüz ayrılmadı; başka biri aynı karakteri kilitlemeden seçimini onayla."}</p>
-        </section>
-        <HouseEditor house={me.cosmetics.house} progress={progress} onChange={(house) => { void updateHouse(house); }} />
-        {room.isHost && <details className="room-settings">
-          <summary>Oda ayarları<span>{room.settings.extraRoles.length ? `${room.settings.extraRoles.length} ekstra rol` : "Roller ve süreler"}</span></summary>
+        </section>}
+        {lobbyTab === "house" && <HouseEditor house={me.cosmetics.house} progress={progress} onChange={(house) => { void updateHouse(house); }} />}
+        {lobbyTab === "room" && room.isHost && <section className="room-config-panel" role="tabpanel">
           <div className="room-config">
             <label>Vampir<select className="select" value={room.settings.vampireCount} onChange={(event) => configure({ vampireCount: Number(event.target.value) })}>{[1, 2, 3, 4].map((count) => <option key={count}>{count}</option>)}</select></label>
             <label>Doktor<select className="select" value={room.settings.doctorCount} onChange={(event) => configure({ doctorCount: Number(event.target.value) })}>{[0, 1, 2].map((count) => <option key={count}>{count}</option>)}</select></label>
             <label>Gece süresi<select className="select" value={room.settings.nightSeconds} onChange={(event) => configure({ nightSeconds: Number(event.target.value) })}>{[30, 45, 60].map((seconds) => <option key={seconds} value={seconds}>{seconds} saniye</option>)}</select></label>
             <label>Tartışma süresi<select className="select" value={room.settings.discussionSeconds} onChange={(event) => configure({ discussionSeconds: Number(event.target.value) })}><option value={0}>Süresiz</option>{[120, 180, 300].map((seconds) => <option key={seconds} value={seconds}>{seconds / 60} dakika</option>)}</select></label>
-            <label>Roller ne zaman açılsın?<select className="select" value={room.settings.revealRoles} onChange={(event) => configure({ revealRoles: event.target.value as RoomView["settings"]["revealRoles"] })}><option value="exile">Sürgün edilince</option><option value="all">Her ölümde</option><option value="none">Oyun sonunda</option></select></label>
+            <label>Roller açılsın<select className="select" value={room.settings.revealRoles} onChange={(event) => configure({ revealRoles: event.target.value as RoomView["settings"]["revealRoles"] })}><option value="exile">Sürgün edilince</option><option value="all">Her ölümde</option><option value="none">Oyun sonunda</option></select></label>
             <label>Hasat ödülü<select className="select" value={room.settings.reward} onChange={(event) => configure({ reward: event.target.value as Reward })}><option value="garlic">Sarımsak</option><option value="vote_weight">Ek oy</option></select></label>
           </div>
-          <div className="extra-roles-panel">
-          <div className="extra-roles-heading">
-            <div><span className="field-label">Ekstra roller</span><p className="note">Pro veya tek oyunluk ödüllü reklam ile açılır · Rol başına bir oyuncu.</p></div>
-            <span className={`tag${room.extraRolesUnlocked ? "" : " tag-locked"}`}>{room.hostIsPro ? "Pro" : room.extraRolesUnlocked ? "Bu oyun açık" : "Kilitli"}</span>
-          </div>
+          <span className="field-label">Ekstra roller · her biri bir oyuncuya verilir</span>
           <div className="extra-role-grid">
-            {EXTRA_ROLES.map((role) => <label className={`extra-role-option${!room.extraRolesUnlocked ? " locked" : ""}`} key={role.id}>
+            {EXTRA_ROLES.map((role) => <label className={`extra-role-option${room.settings.extraRoles.includes(role.id) ? " selected" : ""}`} key={role.id}>
               <input
                 type="checkbox"
                 checked={room.settings.extraRoles.includes(role.id)}
-                disabled={!room.extraRolesUnlocked}
                 onChange={(event) => {
                   const selected = new Set(room.settings.extraRoles);
                   if (event.target.checked) selected.add(role.id);
@@ -1178,34 +889,25 @@ function RoomScreen({
                   void act("configure-extras", EXTRA_ROLES.map((item) => item.id).filter((item) => selected.has(item)).join(","));
                 }}
               />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={asset(cardFor(role.id))} alt="" draggable={false} />
               <span><strong>{role.name}</strong><small>{role.summary}</small></span>
             </label>)}
           </div>
-          <div className="game-actions host-unlock-actions">
-            <button className="button button-secondary button-small" onClick={() => void act("set-pro", room.hostIsPro ? "false" : "true")}>
-              {room.hostIsPro ? "Pro testi kapat" : "Pro testi aç"}
-            </button>
-            {!room.extraRolesUnlocked && <button className="button button-small" onClick={() => setMockAdOpen(true)}>Reklam izle · bu oyunda aç</button>}
-          </div>
-          </div>
-        </details>}
+        </section>}
         {TEST_BOTS_ENABLED && room.isHost && <div className="test-bots-panel">
-          <div><strong>Test botları</strong><span>{bots.length ? `${bots.length} bot masada. Sen kurucu olarak oyunu yönetirsin, botlar kendi hamlelerini yapar.` : "Tek cihazla denemek için odayı botlarla doldur."}</span></div>
+          <div><strong>Test botları</strong><span>{bots.length ? `${bots.length} bot masada.` : "Tek cihazla denemek için odayı botlarla doldur."}</span></div>
           <div className="game-actions">
-            <button className="button button-secondary button-small" type="button" disabled={botsBusy} onClick={() => void fillWithBots(Math.max(needed, 4))}>Botlarla {Math.max(needed, 4)} kişiye tamamla</button>
+            <button className="button button-secondary button-small" type="button" disabled={botsBusy} onClick={() => void fillWithBots(Math.max(lobbyNeeded, 4))}>Botlarla {Math.max(lobbyNeeded, 4)} kişiye tamamla</button>
             <button className="button button-secondary button-small" type="button" disabled={botsBusy} onClick={() => void fillWithBots(room.players.length + 1)}>+1 bot</button>
           </div>
         </div>}
-        {room.isHost
-          ? <><button className="button button-small lobby-start-button" disabled={room.players.length < needed || !allCharactersLocked} onClick={() => void act("start")}>Gizli rolleri dağıt · başlat</button>{!allCharactersLocked && <p className="note">Oyunu başlatmak için tüm oyuncuların farklı bir karakteri kilitlemesi gerekir.</p>}</>
-          : <div className="action-hint">Kurucu oyun ayarlarını tamamlayınca herkes kendi rolünü gizlice açacak.</div>}
-      </div>;
+      </>;
     }
     if (room.phase === "ROLE_REVEAL") {
       return <>
-        <span className="eyebrow">Gizli açılış · {room.roleRevealReadyCount}/{room.players.length} hazır</span>
         <h2>Rolünü sessizce öğren</h2>
-        <p className="role-reveal-lead">Telefonunu masada gizle ve kartı basılı tut. Bıraktığında kart kapanır.</p>
+        <span className="mini-label">{room.roleRevealReadyCount}/{room.players.length} hazır</span>
         <div className="role-reveal-stage">
           {me.role && <FlipCard key={me.role} role={me.role} label={ROLE_NAMES[me.role]} width={260} onReveal={() => setRoleViewed(true)} onHoldChange={setCardHeld} />}
           <div className={`role-brief${cardHeld && me.role ? " is-open" : ""}`} aria-live="polite">
@@ -1218,20 +920,11 @@ function RoomScreen({
                     <dt>Kazanmak</dt><dd>{ROLE_BRIEFS[me.role].win}</dd>
                   </dl>
                 </>
-              : <span className="role-brief-hint">{roleViewed ? "Kartı tekrar basılı tutarak rolünü ve görevini yeniden görebilirsin." : "Kartı basılı tut: rolün, gece görevin ve nasıl kazanacağın burada yazar."}</span>}
+              : <span className="role-brief-hint">{roleViewed ? "Rolünü gördün. İstersen kartı yeniden basılı tut." : "Telefonunu gizle ve kartı basılı tut. Bıraktığında kart kapanır."}</span>}
           </div>
         </div>
-        <div className="game-actions role-ready-actions">
-          <button className="button button-small" disabled={!roleViewed || room.meReady} onClick={() => void act("role-ready")}>
-            {room.meReady ? "Hazırsın ✓" : "Hazırım"}
-          </button>
-          {room.isHost && <button className="button button-secondary button-small" onClick={() => void act("begin-night")}>Herkes için geceyi başlat</button>}
-        </div>
-        <p className="note">Tüm oyuncular hazır olduğunda gece otomatik başlar. Kurucu beklemeden ilerletebilir.</p>
       </>;
     }
-    const outText = me.exit === "exiled" ? "Sürgün edildin" : me.exit === "left" ? "Oyundan çıktın" : "Öldün";
-    const nameOf = (id: string) => room.players.find((player) => player.id === id)?.name ?? "?";
     const hunterLines = (ids: string[]) => room.hunterShots.filter((shot) => ids.includes(shot.hunterId)).map((shot) => (
       <div className="result-box" key={shot.hunterId}>Avcı {nameOf(shot.hunterId)}, {nameOf(shot.targetId)} oyuncusunu yanında götürdü.</div>
     ));
@@ -1240,148 +933,162 @@ function RoomScreen({
         return <>
           <span className="eyebrow">Gece {room.night} · izleyici</span>
           <h2>{outText}. Gece sürüyor.</h2>
-          <p>İzleyebilirsin; kurucu geceyi bitirince ekranın yeni faza otomatik geçer.</p>
+          <p>Köy uyurken izleyebilirsin. Gördüklerini masada belli etme.</p>
         </>;
       }
-      const miniGameTitle = room.farm.mode === "plant" ? "Hasat ekimi"
-        : room.farm.mode === "defend" ? "Kunduzları kov" : "Hasadı biç";
+      const fieldName = room.farm.mode === "plant" ? "Hasat ekimi"
+        : room.farm.mode === "defend" ? "Kunduz nöbeti" : "Hasat zamanı";
       return <>
-        <span className="eyebrow">Gece {room.night} · herkesin ekranı aynı</span>
-        <h2>{miniGameTitle} <span className="timer">· 00:{String(timeLeft).padStart(2, "0")}</span></h2>
-        <p>Bu geceki mini oyun tarlanın üzerinde görünür; ekim, kunduz nöbeti ve hasat görevleri gecelere göre sırayla değişir. Gece seçimin varsa köydeki evlerden yap, işaretler yalnızca sana görünür.</p>
-        {hasNightAction && <div className="action-hint">{currentTarget
-          ? "Seçimin kaydedildi. Evi işaretli; başka eve dokunarak değiştirebilirsin."
-          : "Gece seçimini köydeki evlerden yap."}</div>}
-        {me.role === "WITCH" && <div className="witch-actions">
-          <span className="field-label">Cadı hakları · her biri oyunda 1 kez</span>
-          <div className="game-actions">
-            <button className={`button button-small${witchMode === "heal" ? "" : " button-secondary"}`} disabled={me.witchHealUsed} onClick={() => setWitchMode("heal")}>Koru {me.witchHealUsed ? "✓" : ""}</button>
-            <button className={`button button-small${witchMode === "poison" ? "" : " button-secondary"}`} disabled={me.witchPoisonUsed} onClick={() => setWitchMode("poison")}>Zehirle {me.witchPoisonUsed ? "✓" : ""}</button>
-          </div>
-          <p className="note">{witchMode === "heal" ? "Yaşayan bir oyuncuyu seç: vampirler bu gece ona saldırırsa ölmez. Saldırı olmasa da iksir harcanır; ölüler diriltilemez." : "Yaşayan bir oyuncuyu zehirle. Gece sonunda hedef elenir."}</p>
-          {(witchMode === "heal" ? room.witchHealTarget : room.witchPoisonTarget) && <button className="button button-secondary button-small" type="button" onClick={() => void act("witch-cancel", witchMode)}>Seçimi geri al</button>}
-        </div>}
-        {me.role === "VAMPIRE" && <div className="note">Vampir takım arkadaşların köyde işaretli görünür. İşaretler yalnızca vampirlere açıktır.</div>}
-        {me.garlic > 0 && <div className="garlic-inventory"><GarlicArtwork shield />Envanterinde {me.garlic} sarımsak var; saldırı hedefi olursan otomatik tüketilir.</div>}
-        {room.isHost && <div className="room-actions" style={{ padding: "14px 0 0", border: 0 }}><button className="button button-secondary button-small" onClick={() => void act("end-night")}>Geceyi bitir</button></div>}
+        <span className="eyebrow">Gece {room.night}</span>
+        <h2>{fieldDone ? "Köy uykuda" : fieldName}</h2>
+        {hasNightAction
+          ? <div className="action-hint">{currentTarget
+            ? "Seçimin kaydedildi. Başka eve dokunarak değiştirebilirsin."
+            : "Gece seçimini köydeki evlerden yap."}</div>
+          : <div className="action-hint">{fieldDone ? "Gün doğana kadar sessiz kal." : "Tarla oyunu birazdan başlıyor."}</div>}
+        {me.role === "WITCH" && <p className="note">Koru: seçtiğin kişi bu gece saldırıya uğrarsa ölmez. Zehirle: seçtiğin kişi gece sonunda elenir. Her iksir oyunda bir kez.</p>}
+        {me.role === "VAMPIRE" && <p className="note">Takım arkadaşların köyde işaretli. Aynı kişiyi seçerseniz saldırı gerçekleşir.</p>}
+        {me.garlic > 0 && <div className="garlic-inventory"><GarlicArtwork shield />Sarımsağın var; bu gece saldırıya uğrarsan seni korur.</div>}
       </>;
     }
     if (room.phase === "HUNTER_CHOICE") {
       return <>
-        <span className="eyebrow">Elenme sonrası · son hamle</span>
+        <span className="eyebrow">Avcının son hamlesi</span>
         <h2>{room.isMyHunterChoice ? "Bir kişiyi daha yanında götür." : "Avcı son seçimini yapıyor."}</h2>
-        <p>{room.isMyHunterChoice ? "Yaşayan oyunculardan birini seç. Seçim yapıldığında elenme çözülür." : "Oyun, Avcının son hamlesinden sonra devam edecek."}</p>
-        {room.isMyHunterChoice && <div className="action-hint">Hedef oyuncunun evine dokun.</div>}
-        {room.isMyHunterChoice
-          ? <button className="button button-secondary button-small" type="button" onClick={() => void act("hunter-pass")}>Kimseyi götürme</button>
-          : room.isHost && <button className="button button-secondary button-small" type="button" onClick={() => void act("hunter-pass")}>Avcıyı beklemeden devam et</button>}
+        <p>{room.isMyHunterChoice ? "Köyde yaşayan birinin evine dokun." : "Oyun, avcının seçiminden sonra sürecek."}</p>
       </>;
     }
     if (room.phase === "DAY_RESULT") {
-      const discussion = room.settings.discussionSeconds > 0 && room.deadline !== null && !room.winner && <div className={`discussion-timer${timeLeft === 0 ? " is-over" : ""}`} role="timer">
-        {timeLeft > 0 ? <>Tartışma süresi <strong>{Math.floor(timeLeft / 60)}:{String(timeLeft % 60).padStart(2, "0")}</strong></> : "Tartışma süresi doldu. Oylamaya geçebilirsiniz."}
-      </div>;
-      if (!me.alive) {
-        const killed = room.nightResult?.killedPlayerIds.map((id) => room.players.find((player) => player.id === id)?.name).filter(Boolean) ?? [];
-        return <>
-          <span className="eyebrow">Gece {room.night} sonucu · izleyici</span>
-          <h2>{outText}. Kurucu oylamayı başlatacak.</h2>
-          <p>{killed.length ? `${killed.join(", ")} gece elendi. ` : "Bu gece kimse elenmedi. "}Gün doğdu; oy kullanamazsın ama masayı izleyebilirsin.</p>
-          {hunterLines(room.nightResult?.killedPlayerIds ?? [])}
-          {discussion}
-          {room.isHost && !room.winner && <div className="room-actions" style={{ padding: "14px 0 0", border: 0 }}><button className="button button-small" onClick={() => void act("start-vote")}>Gündüz oylamasına geç</button></div>}
-        </>;
-      }
-      const killed = room.nightResult?.killedPlayerIds.map((id) => room.players.find((player) => player.id === id)?.name).filter(Boolean) ?? [];
-      const awardNames = room.nightResult?.awardedPlayerIds.map((id) => room.players.find((player) => player.id === id)?.name).filter(Boolean);
+      const killedIds = room.nightResult?.killedPlayerIds ?? [];
+      const killed = killedIds.map(nameOf);
       const farmSummary = room.farm.mode === "plant"
-        ? `Bu gece ${room.farm.planted} ekin ektin; ilk gece mini oyunu ek bonus vermez.`
+        ? `${room.farm.planted} ekinin var. Bu gece ödül yok; yarın gece kunduzlar gelecek.`
         : room.farm.mode === "defend"
-          ? `${room.farm.planted} ekinden ${room.farm.protected} tanesini kunduzlardan korudun.`
-          : `${room.farm.protected} korunan ekinden ${room.farm.harvested} tanesini topladın.`;
+          ? `${room.farm.planted} ekinden ${room.farm.protected} tanesi sağlam kaldı.`
+          : `${room.farm.protected} ekinden ${room.farm.harvested} tanesini topladın.`;
+      const saved = room.nightResult?.saved ? ["avatarKoru", "Doktorun koruması saldırıyı engelledi."]
+        : room.nightResult?.witchSaved ? ["avatarCadi", "Cadının iksiri saldırıyı engelledi."]
+          : room.nightResult?.garlicSaved ? ["avatarSarimsakKorumasi", "Sarımsak saldırıyı engelledi."]
+            : !room.nightResult?.attackAgreed ? ["fener", "Vampirler ortak bir hedefte anlaşamadı."] : null;
       return <>
-        <span className="eyebrow">Gece {room.night} sonucu</span><h2>{killed.length ? `${killed.join(", ")} gece elendi.` : "Bu gece kimse ölmedi."}</h2>
-        {discussion}
-        {hunterLines(room.nightResult?.killedPlayerIds ?? [])}
-        <div className="result-box">{farmSummary}</div>
-        {room.nightResult?.saved && <div className="result-box fx-glow">Doktorun koruması saldırıyı engelledi.</div>}
-        {room.nightResult?.witchSaved && <div className="result-box fx-glow">Cadının iksiri saldırıyı engelledi.</div>}
-        {room.nightResult?.garlicSaved && <div className="result-box fx-glow">Sarımsak koruması saldırıyı engelledi.</div>}
-        {!room.nightResult?.attackAgreed && <p>Vampirler ortak bir hedefte anlaşamadı.</p>}
-        {awardNames?.length ? <div className="result-box">Hasat birincisi: {awardNames.join(", ")} · {room.settings.reward === "garlic" ? "sonraki gece sarımsak koruması kazandı." : "sonraki oylama için +1 oy ağırlığı kazandı."}</div> : null}
-        {room.winner ? <div className="result-box">{winnerName}</div> : room.isHost && <div className="room-actions" style={{ padding: "14px 0 0", border: 0 }}><button className="button button-small" onClick={() => void act("start-vote")}>Gündüz oylamasına geç</button></div>}
+        <span className="eyebrow">Gece {room.night} sonucu{me.alive ? "" : " · izleyici"}</span>
+        <h2>{!me.alive ? `${outText}. Kurucu oylamayı başlatacak.` : killed.length ? `${killed.join(", ")} gece elendi.` : "Bu gece kimse ölmedi."}</h2>
+        {!me.alive && <p>{killed.length ? `${killed.join(", ")} gece elendi.` : "Bu gece kimse ölmedi."} Oy kullanamazsın ama masayı izleyebilirsin.</p>}
+        {room.settings.discussionSeconds > 0 && room.deadline !== null && !room.winner && <div className={`discussion-timer${timeLeft === 0 ? " is-over" : ""}`} role="timer">
+          {timeLeft > 0 ? <>Tartışma süresi <strong>{Math.floor(timeLeft / 60)}:{String(timeLeft % 60).padStart(2, "0")}</strong></> : "Tartışma süresi doldu. Oylamaya geçebilirsiniz."}
+        </div>}
+        <ResultCards room={room} ids={killedIds} />
+        {saved && <div className="result-box result-saved">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={asset(saved[0])} alt="" draggable={false} />{saved[1]}
+        </div>}
+        {hunterLines(killedIds)}
+        <FarmRanking room={room} summary={me.alive ? farmSummary : ""} />
       </>;
     }
     if (room.phase === "VOTING") {
       const result = room.voteResult;
-      const eliminated = result?.eliminatedPlayerId && room.players.find((player) => player.id === result.eliminatedPlayerId);
+      const exiledId = result?.eliminatedPlayerId ?? null;
       const votedFor = room.myVoteTarget && room.players.find((player) => player.id === room.myVoteTarget);
       const noVotes = result && Object.keys(result.counts).length === 0;
       return <>
-        <span className="eyebrow">Gündüz · {alivePlayers.length} oyuncu</span><h2>{result ? (eliminated ? `${eliminated.name} köyden sürgün edildi.` : noVotes ? "Oy kullanılmadı; kimse elenmedi." : "En yüksek oy eşit; kimse elenmedi.") : "Kimi köyden sürüyorsun?"}</h2>
-        <p>{result ? "Oylar açıklandı. Kurucu yeni geceyi başlatabilir." : !me.alive ? `${outText}, izleyebilirsin. Oy veremezsin.` : room.hasAbstained ? "Çekimser kaldın. Bir eve dokunarak oy verebilirsin." : room.hasVoted && votedFor ? <>Oyunu verdin: <strong>{votedFor.name}</strong>. Başka eve dokunarak değiştirebilirsin.</> : "Köyde yaşayan birine dokunarak oyunu ver ya da çekimser kal."}</p>
-        <div className="vote-progress" role="status">{Math.min(room.voteCount, alivePlayers.length)}/{alivePlayers.length} oy verildi</div>
-        {!result && me.alive && !room.hasAbstained && <button className="button button-secondary button-small" type="button" onClick={() => void act("abstain")}>Çekimser kal</button>}
-        {result?.eliminatedPlayerId && hunterLines([result.eliminatedPlayerId])}
-        {me.role === "MAYOR" && <div className="action-hint">Muhtar olarak oyun iki oy ağırlığında; rozetin yalnızca kendi ekranında görünür.</div>}
-        {result && <><div className="vote-results-label">Oy dağılımı</div><div className="vote-list">{Object.entries(result.counts).map(([id, count]) => <span className="vote-pill" key={id}>{room.players.find((player) => player.id === id)?.name}: {count}</span>)}{Boolean(result.abstained) && <span className="vote-pill">Çekimser: {result.abstained}</span>}</div><p className="note">Gösterilen oy sayıları varsa Muhtarın çift oyunu ve ek oy ödülünü içerir.</p></>}
-        {result && room.winner && <div className="result-box">{winnerName}</div>}
-        {result && room.isHost && !room.winner && <div className="room-actions" style={{ padding: "14px 0 0", border: 0 }}><button className="button button-small" onClick={() => void act("next-night")}>Gece {room.night + 1}&apos;e geç</button></div>}
-        {!result && room.isHost && <div className="room-actions" style={{ padding: "14px 0 0", border: 0 }}><button className="button button-secondary button-small" onClick={() => void act("finish-vote")}>Oylamayı bitir</button></div>}
+        <span className="eyebrow">Gündüz · {alivePlayers.length} oyuncu</span>
+        <h2>{result ? (exiledId ? `${nameOf(exiledId)} köyden sürgün edildi.` : noVotes ? "Oy kullanılmadı; kimse elenmedi." : "En yüksek oy eşit; kimse elenmedi.") : "Kimi köyden sürüyorsun?"}</h2>
+        {!result && <p>{!me.alive ? `${outText}, izleyebilirsin. Oy veremezsin.` : room.hasAbstained ? "Çekimser kaldın. Bir eve dokunarak oy verebilirsin." : room.hasVoted && votedFor ? <>Oyunu verdin: <strong>{votedFor.name}</strong>. Başka eve dokunarak değiştirebilirsin.</> : "Şüphelendiğin kişinin evine dokun ya da çekimser kal."}</p>}
+        {!noVotes && <div className="vote-progress" role="status">
+          <span>{Math.min(room.voteCount, alivePlayers.length)}/{alivePlayers.length} oy verildi</span>
+          <span className="vote-progress-dots" aria-hidden="true">{alivePlayers.map((player, index) => <i key={player.id} className={index < room.voteCount ? "is-on" : ""} />)}</span>
+        </div>}
+        {me.role === "MAYOR" && !result && <p className="note">Muhtar olarak oyun iki sayılır. Bunu yalnızca sen görürsün.</p>}
+        {result && <>
+          {exiledId && <ResultCards room={room} ids={[exiledId]} />}
+          {exiledId && hunterLines([exiledId])}
+          <VoteBars room={room} />
+        </>}
       </>;
     }
     return <>
-      <span className="eyebrow">Oyun bitti</span><h2>{winnerName}</h2>
-      <div className="game-over-art fx-pop"><PixelImg name={room.winner === "VAMPIRES" ? "kartVampir" : room.winner === "JESTER" ? "kartSoytari" : "kartKoylu"} scale={1} alt="Kazanan tarafın rol kartı" /></div>
-      <p>Roller açığa çıktı. Aynı odada yeni bir oyun başlatabilirsiniz.</p>
-      {reward && <RewardLine reward={reward} />}
+      <div className={`over-banner${room.winner === "VAMPIRES" ? " is-vampires" : ""}`}>
+        <span className="eyebrow">Oyun bitti</span>
+        <h2>{winnerName}</h2>
+        {reward && <RewardLine reward={reward} />}
+      </div>
+      <RoleGallery room={room} />
       <GameSummary room={room} />
-      {room.isHost
-        ? <div className="game-over-actions">
-            <button className="button" disabled={playAgainBusy} onClick={() => void act("play-again")}>
-              {playAgainBusy ? "Yeni oyun hazırlanıyor…" : "Yeni oyun (aynı oda)"}
-            </button>
-            <button className="button button-secondary" onClick={() => void leaveRoom()}>Odadan ayrıl</button>
-          </div>
-        : <div className="action-hint">Kurucu yeni oyunu başlatabilir.</div>}
     </>;
   }
 
+  /** Fazın düğmeleri: içerik ne kadar uzun olursa olsun ekranın altında görünür kalır. */
+  function phaseActions(): ReactNode {
+    if (room.phase === "LOBBY") {
+      const missing = lobbyNeeded - room.players.length;
+      const waiting = missing > 0 ? `${missing} oyuncu daha gerekli` : !allCharactersLocked ? "Herkes karakterini kilitlesin" : "";
+      return room.isHost
+        ? <button className="button lobby-start-button" disabled={Boolean(waiting)} onClick={() => void act("start")}>Gizli rolleri dağıt · başlat{waiting && <small>{waiting}</small>}</button>
+        : <span className="phase-wait">{!me.avatarLocked ? "Karakterini seçip kilitle." : "Kurucu oyunu başlatınca kartlar dağıtılacak."}</span>;
+    }
+    if (room.phase === "ROLE_REVEAL") {
+      return <div className="role-ready-actions">
+        <button className="button" disabled={!roleViewed || room.meReady} onClick={() => void act("role-ready")}>
+          {room.meReady ? "Hazırsın" : "Hazırım"}
+        </button>
+        {room.isHost && <button className="button button-secondary" onClick={() => void act("begin-night")}>Herkes için geceyi başlat</button>}
+      </div>;
+    }
+    if (room.phase === "NIGHT") {
+      return room.isHost ? <button className="button button-secondary" onClick={() => void act("end-night")}>Geceyi bitir</button> : null;
+    }
+    if (room.phase === "HUNTER_CHOICE") {
+      return room.isMyHunterChoice
+        ? <button className="button button-secondary" type="button" onClick={() => void act("hunter-pass")}>Kimseyi götürme</button>
+        : room.isHost ? <button className="button button-secondary" type="button" onClick={() => void act("hunter-pass")}>Avcıyı beklemeden devam et</button> : null;
+    }
+    if (room.phase === "DAY_RESULT") {
+      return room.isHost && !room.winner
+        ? <button className="button" onClick={() => void act("start-vote")}>Gündüz oylamasına geç</button>
+        : <span className="phase-wait">Konuşun, tartışın. Oylamayı kurucu başlatır.</span>;
+    }
+    if (room.phase === "VOTING") {
+      if (room.voteResult) {
+        return room.isHost && !room.winner
+          ? <button className="button" onClick={() => void act("next-night")}>Gece {room.night + 1}&apos;e geç</button>
+          : <span className="phase-wait">Yeni geceyi kurucu başlatır.</span>;
+      }
+      const canAbstain = me.alive && !room.hasAbstained;
+      if (!canAbstain && !room.isHost) return <span className="phase-wait">Diğer oylar bekleniyor.</span>;
+      return <>
+        {canAbstain && <button className="button button-secondary" type="button" onClick={() => void act("abstain")}>Çekimser kal</button>}
+        {room.isHost && <button className="button button-secondary" onClick={() => void act("finish-vote")}>Oylamayı bitir</button>}
+      </>;
+    }
+    return room.isHost
+      ? <>
+          <button className="button" disabled={playAgainBusy} onClick={() => void act("play-again")}>
+            {playAgainBusy ? "Yeni oyun hazırlanıyor…" : "Yeni oyun (aynı oda)"}
+          </button>
+          <button className="button button-secondary" onClick={() => void leaveRoom()}>Odadan ayrıl</button>
+        </>
+      : <span className="phase-wait">Kurucu yeni oyunu başlatabilir.</span>;
+  }
+
+  const layout = fieldActive ? "field" : room.phase === "LOBBY" ? "lobby" : showVillage ? "village" : "card";
+  // Tarla oyununda içerik paneli yoktur; hata yine de köy sakinleri şeridinde görünür.
+  const errorBlock = <>
+    {error && errorPhase === room.phase && <div className="toast" role="alert">{error}</div>}
+    {retryAction && errorPhase === room.phase && <button className="button button-secondary button-small retry-action" type="button" onClick={() => { void act(retryAction.action, retryAction.value); }}>Tekrar dene</button>}
+  </>;
+  const actions = fieldActive ? null : phaseActions();
   return (
-    <main
-      className={`app-shell room-shell phase-${room.phase.toLowerCase().replace("_", "-")}${miniGameSceneActive ? " night-minigame-active" : ""} season-${season.season}`}
-      data-rail-cols={railCols}
-      data-village={villageMode ? "on" : undefined}
-      style={{ "--rail-cols": railCols, "--rail-rows": Math.ceil(room.players.length / railCols) } as React.CSSProperties}
-    >
-      <DayNightScene
-        scene={scene}
-        sound={false}
-        background
-        className="room-scene"
-        onSceneReady={(readyScene) => {
-          if (readyScene === "field") setFieldSceneReadyAt(Date.now());
-        }}
-      >
+    <main className={`room layout-${layout} phase-${room.phase.toLowerCase().replace("_", "-")} season-${season.season}`}>
+      <DayNightScene scene={scene} sound={false} background className="room-scene">
         <WeatherLayer weather={season.weather} />
-        {!villageMode && (scene !== "field" || !me.alive) && <VillageCharacters players={room.players} resting={restingVillage} />}
-        {miniGameActive && me.alive && <FieldGame
-          key={`${room.night}-${room.farm.mode}`}
-          players={room.players}
-          mode={room.farm.mode}
-          active={miniGameActive}
-          elapsedMs={miniGameElapsedMs}
-          night={room.night}
-          cropCount={room.farm.cropCount}
-          beaverCount={room.farm.beaverCount}
-          score={me.score ?? 0}
-          seed={room.farm.seed}
-          hostSound={room.isHost}
-          onScore={sendScore}
-        />}
       </DayNightScene>
       <header className="topbar">
-        <div className="brand"><span className="brand-mark">✦</span><strong>Vampir Köylü</strong></div>
+        <div className="phase-now">
+          <span className="brand-mark" aria-hidden="true">✦</span>
+          <span className="status-value">{title}</span>
+          {room.phase === "NIGHT" && <span className="phase-clock">00:{String(timeLeft).padStart(2, "0")}</span>}
+        </div>
         <div className="topbar-room-actions">
           <span className="room-code-chip" aria-label={`Oda kodu ${room.code}`}><small>Oda</small><span className="room-code">{room.code}</span></span>
           {me.role && room.phase !== "LOBBY" && room.phase !== "ROLE_REVEAL" && room.phase !== "GAME_OVER" && <button className="button button-secondary button-small role-peek-toggle" type="button" onClick={() => { setMenuOpen(false); setRolePeekOpen(true); }}>Rolüm</button>}
@@ -1417,7 +1124,8 @@ function RoomScreen({
                 : <button className="button button-secondary button-small" type="button" aria-label={`${player.name} çıkarılsın`} onClick={() => setConfirmKick(player.id)}>Çıkar</button>}
             </li>)}</ul>
           </>}
-          <span className="room-menu-label">Oda</span>
+          <span className="room-menu-label">Oda {room.code}</span>
+          {fieldActive && room.isHost && <button className="button button-secondary button-small" type="button" onClick={() => { setMenuOpen(false); void act("end-night"); }}>Geceyi şimdi bitir</button>}
           {confirmLeave
             ? <button className="button button-small button-danger" type="button" onClick={() => void leaveRoom()}>Evet, oyundan çık</button>
             : <button className="button button-secondary button-small" type="button" onClick={() => {
@@ -1429,26 +1137,22 @@ function RoomScreen({
             : <button className="button button-secondary button-small" type="button" onClick={() => setConfirmClose(true)}>Odayı kapat…</button>)}
         </div>
       </header>
-      {room.hostAway && !room.isHost && <div className="rotate-hint host-away" role="status">
+      {room.hostAway && !room.isHost && <div className="host-away" role="status">
         <span>Kurucunun bağlantısı koptu. Oyunu sen yönetebilirsin.</span>
-        <button type="button" onClick={() => void act("claim-host")}>Yönetimi devral</button>
+        <button className="button button-small" type="button" onClick={() => void act("claim-host")}>Yönetimi devral</button>
       </div>}
-      {room.phase !== "LOBBY" && !rotateHintClosed && <div className="rotate-hint" role="status">
-        <span>Oyun yatayda daha rahat: telefonu yan çevir.</span>
-        <button type="button" aria-label="İpucunu kapat" onClick={() => setRotateHintClosed(true)}>Tamam</button>
-      </div>}
-      <div className="main-wrap">
-        <div className={`room-layout${room.phase === "LOBBY" ? " room-layout-lobby" : ""}`}>
-          <div className="room-content panel">
-            <div className="status-row"><span className="status-name">Şu an</span><span className="status-value">{title}</span></div>
-            <section className="phase-card">
-              <div className="panel-heading"><span className="tag">{room.phase === "GAME_OVER" && me.role ? ROLE_NAMES[me.role] : "Oyuncu"}</span>{room.isHost && <span className="mini-label">Kurucu</span>}</div>
-              {phaseContent()}
-              {error && errorPhase === room.phase && <div className="toast" role="alert">{error}</div>}
-              {retryAction && errorPhase === room.phase && <button className="button button-secondary button-small retry-action" type="button" onClick={() => { void act(retryAction.action, retryAction.value); }}>Tekrar dene</button>}
-            </section>
-          </div>
-          <aside className="players-panel panel">
+      <div className="room-stage">
+        {fieldActive && <NightField
+          key={`${room.night}-${room.farm.mode}`}
+          farm={room.farm}
+          night={room.night}
+          season={season.season}
+          durationMs={fieldMs}
+          startedAt={fieldStartsAt}
+          sound={room.isHost}
+          onScore={sendScore}
+        />}
+        {showVillage && <aside className="players-panel panel">
             <div className="players-panel-title"><span>Köy sakinleri <small className="season-label">{season.label}</small></span><span>{alivePlayers.length}/{room.players.length}</span></div>
             {room.phase === "NIGHT" && me.role === "SEER" && room.seerLooksRemaining !== undefined && <div className="seer-quota-panel seer-rail-status" role="status">
               <strong>{room.seerLookedTonight
@@ -1459,7 +1163,15 @@ function RoomScreen({
               {!room.seerLookedTonight && <button className="button button-secondary button-small" type="button" onClick={() => void act("seer-skip")}>Bu gece bakma</button>}
               {room.seerResult !== null && room.seerResult !== undefined && <span className="seer-result-text">İncelediğin kişi {room.seerResult ? "VAMPİR." : "vampir değil."}</span>}
             </div>}
-            <div ref={villageListRef} className={`players-list${villageMode ? ` village-list${villageNight ? " village-night" : ""}` : ""}`}>
+            {room.phase === "NIGHT" && me.alive && me.role === "WITCH" && <div className="witch-actions">
+              <div className="tabs" role="group" aria-label="Cadı iksirleri">
+                <button type="button" aria-pressed={witchMode === "heal"} disabled={me.witchHealUsed} onClick={() => setWitchMode("heal")}>Koru{me.witchHealUsed ? " ✓" : ""}</button>
+                <button type="button" aria-pressed={witchMode === "poison"} disabled={me.witchPoisonUsed} onClick={() => setWitchMode("poison")}>Zehirle{me.witchPoisonUsed ? " ✓" : ""}</button>
+              </div>
+              {(witchMode === "heal" ? room.witchHealTarget : room.witchPoisonTarget) && <button className="button button-secondary button-small" type="button" onClick={() => void act("witch-cancel", witchMode)}>Seçimi geri al</button>}
+            </div>}
+            {fieldActive && errorBlock}
+            <div ref={villageListRef} className={villageMode ? `village-list${villageNight ? " village-night" : ""}` : "players-list"} style={villageMode ? undefined : { "--rail-cols": railCols } as React.CSSProperties}>
               {villageMode && <span className="village-ground" aria-hidden="true">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={asset(groundArt(season.season, villageNight))} alt="" draggable={false} />
@@ -1527,13 +1239,21 @@ function RoomScreen({
               })}
             </div>
             {room.phase === "LOBBY" && <div className="invite-row">
-              <span className="mini-label">Davet bağlantısı · QR</span>
-              <span className="invite-link">{inviteUrl}</span>
               {inviteUrl && <QRCodeSVG value={inviteUrl} size={88} bgColor="#f3e9d2" fgColor="#141026" level="M" />}
+              <div>
+                <span className="mini-label">Katılmak için karekodu okut ya da kodu gir</span>
+                <strong className="invite-code">{room.code}</strong>
+              </div>
+              <button className="button button-secondary button-small" type="button" onClick={() => void share()}>{copied ? "Kopyalandı" : "Bağlantıyı kopyala"}</button>
             </div>}
-          </aside>
-        </div>
-        <p className="footer-note">Oda kodu {room.code} · Seçimler gizli · {room.phase === "NIGHT" ? `Gece sonu yaklaşık ${timeLeft} sn` : "Fiziksel masada konuşun; ekranlar yalnızca oyun durumunu gösterir."}</p>
+        </aside>}
+        {!fieldActive && <div className="room-content panel">
+          <section className="phase-card">
+            {phaseContent()}
+            {errorBlock}
+          </section>
+          {actions && <div className="phase-actions">{actions}</div>}
+        </div>}
       </div>
       {exiledPlayer && <ExileScene
         key={exiledPlayer.id}
@@ -1546,20 +1266,6 @@ function RoomScreen({
       />}
       {howToOpen && <HowToPlay onClose={() => setHowToOpen(false)} />}
       {rolePeekOpen && <RolePeek room={room} onClose={() => setRolePeekOpen(false)} />}
-      {mockAdOpen && <div className="modal-backdrop" role="presentation">
-        <section className="mock-ad-modal panel" role="dialog" aria-modal="true" aria-labelledby="mock-ad-title">
-          <span className="eyebrow">Ödüllü reklam · simülasyon</span>
-          <h2 id="mock-ad-title">Ekstra rollerin kilidini aç</h2>
-          <p>Bu test akışında gerçek reklam gösterilmez. Kurucunun onayıyla ekstra roller yalnızca bu oda/oyun için açılır; oyunculardan ayrıca işlem istenmez.</p>
-          <div className="mock-ad-card"><span className="role-card-pixel-mark">✦</span><strong>Reklam ödülü</strong><small>Tek oyunluk rol erişimi</small></div>
-          <div className="game-actions">
-            <button className="button button-small" onClick={() => {
-              void act("unlock-extras").then((success) => { if (success) setMockAdOpen(false); });
-            }}>Simüle edilen reklamı tamamla</button>
-            <button className="button button-secondary button-small" onClick={() => setMockAdOpen(false)}>Vazgeç</button>
-          </div>
-        </section>
-      </div>}
     </main>
   );
 }

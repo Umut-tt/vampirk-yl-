@@ -30,12 +30,12 @@ test("house decoration, role reminder, exile scene, summary and level work on on
 
   await expect(page.locator(".season-label")).toContainText("Kış");
   await page.getByRole("button", { name: "Seçimimi kilitle" }).click();
-  await page.getByText("Evim ve pelerinim").click();
+  await page.getByRole("tab", { name: "Evim" }).click();
   await expect(page.getByRole("radio", { name: /Gece moru/ })).toBeDisabled();
   await page.getByRole("radio", { name: "Kiremit" }).click();
   await expect(page.locator('.village-house-layer[src*="Cati_kiremit"]').first()).toBeAttached();
   await page.screenshot({ path: "test-results/lobi-ev.png", fullPage: true });
-  await page.getByText("Oda ayarları").click();
+  await page.getByRole("tab", { name: "Oda ayarları" }).click();
   await page.getByLabel("Tartışma süresi").selectOption("120");
   await expect(page.locator(".vote-pill").filter({ hasText: "Tartışma 2 dk" })).toBeVisible();
   await page.screenshot({ path: "test-results/lobi-ayar.png", fullPage: true });

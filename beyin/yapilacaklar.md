@@ -8,7 +8,6 @@ Sırası gelince yapılacak işler. Yapılan iş buradan silinip `degisiklik-gun
 
 ## Yapılacaklar
 - **Anlatıcı sesi:** Umut şimdiki tonu beğenmedi, sesler değiştirilecek. Dosya adları aynı kalırsa kod değişmez (`public/audio/narrator/`). Sürgün sahnesi için de bir replik kaydedilebilir.
-- **Gerçek Pro ve reklam:** Lobideki Pro ve reklam düğmeleri simülasyon. Satışa çıkmadan ödeme ya da reklam bağlanmalı.
 - **Hesap:** İlerleme cihazda saklanıyor. Telefon değişince taşınması istenirse hesap sistemi gerekir.
 
 ## İstenmeyenler (eklenmeyecek)
