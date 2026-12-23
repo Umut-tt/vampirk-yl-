@@ -53,6 +53,7 @@ Taranmayan klasörler (üretilen veya büyük): `VampirKoylu\node_modules`, `Vam
 - `lib/supabase-admin.ts` (service-role, sadece sunucu), `lib/supabase-browser.ts` (anon).
 - `components/player-art.tsx`: kart, avatar ve ölüm katmanı (~25 KB).
 - `components/DayNightScene.tsx`, `FlipCard.tsx`, `pixel-art-image.tsx`: görsel bileşenler.
+- `components/InstallApp.tsx`, `AppShell.tsx`, `lib/app-shell.ts`, `public/sw.js`, `public/offline.html`, `app/manifest.ts`: telefona kurulum ve çevrimdışı ekran.
 - `components/NightField.tsx`: tarla oyunu ekranı. `components/ResultCards.tsx`: gün sonucu, oylama ve oyun sonu kartları.
 - `components/ExileScene.tsx`, `WeatherLayer.tsx`, `HouseDecor.tsx`, `GameSummary.tsx`, `RolePeek.tsx`, `HowToPlay.tsx`, `ProgressPanel.tsx`: sürgün sahnesi, hava, ev süsleri, oyun sonu özeti, rol hatırlatma, kurallar, ilerleme.
 - `components/game-fx.css`: efekt stilleri.

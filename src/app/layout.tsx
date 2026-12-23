@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
+import { AppShell } from "@/components/AppShell";
+import { APPLE_SPLASH } from "@/lib/app-shell";
 import "./globals.css";
 import "./room.css";
 import "./field.css";
@@ -15,8 +17,10 @@ const bodyExt = localFont({ src: "./fonts/nunito-latin-ext.woff2", weight: "400 
 export const metadata: Metadata = {
   title: "Vampir Köylü — Gece nöbeti",
   description: "Masada birlikte oynanan, sessiz gece fazlı sosyal çıkarım oyunu.",
-  icons: { icon: "/icons/icon-192.png", apple: "/icons/icon-192.png" },
-  appleWebApp: { capable: true, title: "Vampir Köylü", statusBarStyle: "black-translucent" },
+  icons: { icon: "/icons/icon-192.png", apple: { url: "/icons/apple-touch-icon.png", sizes: "180x180" } },
+  appleWebApp: { capable: true, title: "Vampir Köylü", statusBarStyle: "black-translucent", startupImage: APPLE_SPLASH },
+  other: { "apple-mobile-web-app-capable": "yes" },
+  formatDetection: { telephone: false },
   openGraph: {
     title: "Vampir Köylü",
     description: "Köye davetlisin. Telefonunu al, masaya otur.",
@@ -35,7 +39,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="tr" className={`${displayLatin.variable} ${displayExt.variable} ${bodyLatin.variable} ${bodyExt.variable}`}>
-      <body>{children}</body>
+      <body>{children}<AppShell /></body>
     </html>
   );
 }

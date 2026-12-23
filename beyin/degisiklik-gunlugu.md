@@ -2,6 +2,15 @@
 
 En yeni kayıt en üstte. Her kayıt: tarih, ne değişti, hangi dosyalar.
 
+## 2026-12-23: Telefona kurulabilir uygulama (PWA)
+
+- `public/sw.js`: sayfa önce ağdan, çizimler telefondan; oyun durumu saklanmaz. İnternet yokken `public/offline.html`. Önbellek kuralı değişirse `CACHE` adındaki sürüm artırılır.
+- "Telefona ekle" düğmesi (`InstallApp.tsx`): Android'de kurulum penceresi, iPhone'da adımlar. Kurulu uygulamada görünmez.
+- iPhone simgesi ve açılış ekranları (`public/icons/`, ölçüler `src/lib/app-shell.ts`).
+- İnternet kesilince oyuncu odadan düşmez; uygulama açılınca ya da kilitten dönünce hemen yenilenir.
+- Kısa ekranlarda (tarayıcı çubukları açık telefon) tarla yatakları ezilip oynanamıyordu, düzeltildi. Çentik ve alt çubuk payları eklendi.
+- Telefonda davet, sistemin paylaşım menüsünü açar.
+
 ## 2026-12-23: Yeni yerleşim ve gerçek hasat oyunları
 
 - Üç tarla gecesi baştan yazıldı (`night-games.ts`, `NightField.tsx`, `field.css`): ekip sulama, koşan kunduzları kovma, parmakla biçme. Seri ve hız puanı var; ödül en yüksek puana gider. Gece varsayılanı 45 saniye.

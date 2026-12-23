@@ -36,7 +36,8 @@ function boot(): Ctx | null {
     updateMasterVolume();
     master.connect(ctx.destination);
   }
-  if (ctx.state === 'suspended') void ctx.resume();
+  // iPhone, arama ya da arka plandan sonra sesi 'interrupted' durumunda bırakır.
+  if (ctx.state !== 'running') void ctx.resume();
   return ctx;
 }
 

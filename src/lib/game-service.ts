@@ -27,14 +27,36 @@ export interface GameService {
   closeRoom(code: string, token: string): Promise<void>;
 }
 
+/** Telefon arka plandan dönünce yarım kalan istek sonsuza kadar askıda kalmasın. */
+const REQUEST_TIMEOUT_MS = 12_000;
+
+/** İstek sunucuya hiç ulaşmadıysa (internet yok, zaman aşımı) true. */
+export function isConnectionError(cause: unknown) {
+  return cause instanceof GameServiceError && cause.status === 0;
+}
+
 async function post(body: Record<string, unknown>) {
-  const response = await fetch("/api/game", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(body),
-    cache: "no-store",
-  });
-  const data = await response.json();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  let response: Response;
+  let data;
+  try {
+    response = await fetch("/api/game", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+      cache: "no-store",
+      signal: controller.signal,
+    });
+    data = await response.json().catch((cause) => {
+      if (controller.signal.aborted) throw cause;
+      return {};
+    });
+  } catch {
+    throw new GameServiceError("İnternet bağlantısı yok. Bağlantını kontrol edip yeniden dene.", 0);
+  } finally {
+    clearTimeout(timer);
+  }
   if (!response.ok) throw new GameServiceError(data.error ?? "İşlem tamamlanamadı.", response.status);
   return data;
 }

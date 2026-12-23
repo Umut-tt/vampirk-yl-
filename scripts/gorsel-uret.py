@@ -351,6 +351,14 @@ def simge():
     (KOK / "icons").mkdir(exist_ok=True)
     for b in (192, 512):
         im.resize((b, b), Image.NEAREST).convert("RGB").save(KOK / "icons" / f"icon-{b}.png", optimize=True)
+    im.resize((180, 180), Image.NEAREST).convert("RGB").save(KOK / "icons" / "apple-touch-icon.png", optimize=True)
+    # iPhone açılış ekranları; ölçüler src/lib/app-shell.ts içindeki listeyle aynı olmalı.
+    for w, h, o in ((375, 667, 2), (414, 736, 3), (375, 812, 3), (414, 896, 2), (414, 896, 3), (390, 844, 3), (428, 926, 3),
+                    (393, 852, 3), (430, 932, 3), (402, 874, 3), (420, 912, 3), (440, 956, 3)):
+        acilis = Image.new("RGB", (w * o, h * o), rgb("#141026"))
+        kare = im.resize((s * 2 * o, s * 2 * o), Image.NEAREST).convert("RGB")
+        acilis.paste(kare, ((w * o - kare.width) // 2, (h * o - kare.height) // 2))
+        acilis.quantize(32).save(KOK / "icons" / f"splash-{w * o}x{h * o}.png", optimize=True)
     genis = Image.new("RGB", (80, 80), rgb("#1d1638"))
     genis.paste(im.convert("RGB"), (8, 8))
     ImageDraw.Draw(genis).rectangle((0, 60, 80, 80), fill=rgb("#2d5a3a"))

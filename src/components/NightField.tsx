@@ -25,11 +25,11 @@ function Sprite({ name, className }: { name: string; className: string }) {
   return <img src={asset(name)} alt="" className={className} draggable={false} />;
 }
 
-/** Dikey ekranda 3, yatayda 4 sütun: yataklar her iki yönde de parmakla rahat vurulacak büyüklükte kalır. */
+/** Uzun dikey ekranda 3, yatayda ve kısa dikey ekranda 4 sütun: yataklar her iki yönde de parmakla rahat vurulacak büyüklükte kalır. */
 function useColumns() {
   const [columns, setColumns] = useState(4);
   useEffect(() => {
-    const query = window.matchMedia("(orientation: portrait)");
+    const query = window.matchMedia("(orientation: portrait) and (min-height: 741px)");
     const update = () => setColumns(query.matches ? 3 : 4);
     update();
     query.addEventListener("change", update);

@@ -7,7 +7,7 @@ import { DEFAULT_AVATAR_CONFIG, PLAYER_AVATARS } from "@/lib/player-avatars";
 import { fieldGameMs } from "@/lib/night-games";
 import { validatePlayerName } from "@/lib/player-name";
 import { DEFAULT_VILLAGE_NAME } from "@/lib/game-constants";
-import { GameServiceError, httpGameService } from "@/lib/game-service";
+import { GameServiceError, httpGameService, isConnectionError } from "@/lib/game-service";
 import { QRCodeSVG } from "qrcode.react";
 import { AvatarPicker, AvatarPreview, GarlicArtwork, PlayerAvatar, ROLE_BRIEFS, ROLE_NAMES } from "@/components/player-art";
 import { subscribeToRoom } from "@/lib/supabase-browser";
@@ -17,6 +17,7 @@ import { DayNightScene, type Scene } from "@/components/DayNightScene";
 import { ExileScene } from "@/components/ExileScene";
 import { FlipCard } from "@/components/FlipCard";
 import { GameSummary, RewardLine } from "@/components/GameSummary";
+import { InstallApp } from "@/components/InstallApp";
 import { NightField } from "@/components/NightField";
 import { FarmRanking, ResultCards, RoleGallery, VoteBars } from "@/components/ResultCards";
 import { HouseEditor, HouseLayers, HouseOrnaments } from "@/components/HouseDecor";
@@ -355,6 +356,14 @@ function NarratorControl({ room }: { room: RoomView }) {
 }
 
 /** Gece başlayınca rolüne göre seçim yapmak için kısa bir süre, sonra tarla oyunu; oyun bitince sonuç birkaç saniye kalır. */
+/** Yerimizin artık olmadığını söyleyen cevaplar. Başka her hatada (ör. internet kesik) oturum saklanır. */
+const SESSION_GONE = /^(Oda bulunamadı|Oyuncu oturumu bulunamadı)/;
+
+/** Telefonda sistemin paylaşım menüsü açılır; bilgisayarda bağlantı kopyalanır. */
+function canShare() {
+  return typeof navigator.share === "function" && window.matchMedia("(pointer: coarse)").matches;
+}
+
 const FIELD_DELAY_MS = 5_500;
 const FIELD_RESULT_MS = 2_500;
 const CHOICE_ACTIONS = new Set(["night-action", "witch-heal", "witch-poison", "vote", "hunter-shot"]);
@@ -430,6 +439,7 @@ function Home({
           <div className="home-links">
             <button className="button button-secondary button-small" type="button" onClick={() => setHowToOpen(true)}>Nasıl oynanır?</button>
             <SoundToggle muted={muted} onToggle={onToggleMute} />
+            <InstallApp />
           </div>
         </div>
         <div className="home-forms">
@@ -490,6 +500,7 @@ function RoomScreen({
   const [season] = useState(() => seasonFor(new Date()));
   const [progress, setProgress] = useState(readProgress);
   const [reward, setReward] = useState<GameReward | null>(null);
+  const [connectionLost, setConnectionLost] = useState(false);
   useWakeLock();
   const inviteUrl = typeof window !== "undefined" ? `${window.location.origin}/?room=${room.code}` : "";
   const alivePlayers = room.players.filter((player) => player.alive);
@@ -598,9 +609,14 @@ function RoomScreen({
     const startedGen = mutationGen.current;
     try {
       const next = await httpGameService.readRoom(room.code, session.token);
+      setConnectionLost(false);
       if (mutationGen.current === startedGen) setRoom(next);
     } catch (cause) {
-      if (cause instanceof GameServiceError && /^(Oda bulunamadı|Oyuncu oturumu bulunamadı)/.test(cause.message)) {
+      if (isConnectionError(cause)) {
+        setConnectionLost(true);
+        return;
+      }
+      if (cause instanceof GameServiceError && SESSION_GONE.test(cause.message)) {
         leave("Bu odada artık değilsin: oda kapandı ya da kurucu seni çıkardı.");
         return;
       }
@@ -614,9 +630,26 @@ function RoomScreen({
   }, [leave, room.code, room.phase, session.token, setRoom]);
 
   useEffect(() => {
-    const interval = window.setInterval(() => { void refresh(); }, realtimeConnected ? 12000 : 1100);
+    const interval = window.setInterval(() => { void refresh(); }, realtimeConnected && !connectionLost ? 12000 : 1100);
     return () => window.clearInterval(interval);
-  }, [refresh, realtimeConnected]);
+  }, [refresh, realtimeConnected, connectionLost]);
+
+  // Telefon kilitten ya da başka uygulamadan dönünce ve internet gelince beklemeden yenilenir.
+  useEffect(() => {
+    const wake = () => {
+      if (document.visibilityState !== "visible") return;
+      setNow(Date.now());
+      void refresh();
+    };
+    document.addEventListener("visibilitychange", wake);
+    window.addEventListener("pageshow", wake);
+    window.addEventListener("online", wake);
+    return () => {
+      document.removeEventListener("visibilitychange", wake);
+      window.removeEventListener("pageshow", wake);
+      window.removeEventListener("online", wake);
+    };
+  }, [refresh]);
 
   useEffect(() => {
     const interval = window.setInterval(() => setNow(Date.now()), 500);
@@ -659,7 +692,7 @@ function RoomScreen({
       const conflict = cause instanceof GameServiceError && cause.status === 409;
       setError(conflict ? "Oda yoğun. İşlemin kaydedilemedi." : cause instanceof Error ? cause.message : "İşlem tamamlanamadı.");
       setErrorPhase(room.phase);
-      if (conflict || isPlayAgain) setRetryAction({ action, value });
+      if (conflict || isPlayAgain || isConnectionError(cause)) setRetryAction({ action, value });
       return false;
     } finally {
       if (isPlayAgain) setPlayAgainBusy(false);
@@ -735,6 +768,15 @@ function RoomScreen({
   }
 
   async function share() {
+    if (canShare()) {
+      try {
+        await navigator.share({ title: "Vampir Köylü", text: `Köye davetlisin. Oda kodu: ${room.code}`, url: inviteUrl });
+        return;
+      } catch (cause) {
+        // Paylaşım penceresini kapatmak hata değildir; paylaşım açılamadıysa bağlantı kopyalanır.
+        if (cause instanceof DOMException && cause.name === "AbortError") return;
+      }
+    }
     try {
       await navigator.clipboard.writeText(inviteUrl);
       setCopied(true);
@@ -1107,13 +1149,14 @@ function RoomScreen({
         <div id="room-menu" className={`room-menu panel${menuOpen ? " open" : ""}`} hidden={!menuOpen} onKeyDown={(event) => { if (event.key === "Escape") setMenuOpen(false); }}>
           <span className="room-menu-label">Davet</span>
           <button className="button button-secondary button-small topbar-invite" type="button" onClick={() => void share()}>
-            {copied ? "Bağlantı kopyalandı" : "Davet bağlantısını kopyala"}
+            {copied ? "Bağlantı kopyalandı" : canShare() ? "Arkadaşlarını davet et" : "Davet bağlantısını kopyala"}
           </button>
           <span className="room-menu-label">Ses</span>
           <SoundToggle muted={muted} onToggle={onToggleMute} />
           <NarratorControl room={room} />
           <span className="room-menu-label">Yardım</span>
           <button className="button button-secondary button-small" type="button" onClick={() => { setHowToOpen(true); setMenuOpen(false); }}>Nasıl oynanır?</button>
+          <InstallApp />
           {room.isHost && room.players.length > 1 && <>
             <span className="room-menu-label">Oyuncuları yönet</span>
             <ul className="room-menu-players">{room.players.filter((player) => player.id !== me.id && player.exit !== "left").map((player) => <li key={player.id}>
@@ -1137,6 +1180,7 @@ function RoomScreen({
             : <button className="button button-secondary button-small" type="button" onClick={() => setConfirmClose(true)}>Odayı kapat…</button>)}
         </div>
       </header>
+      {connectionLost && <div className="host-away" role="status">İnternet bağlantısı koptu. Yeniden bağlanılıyor, yerin duruyor.</div>}
       {room.hostAway && !room.isHost && <div className="host-away" role="status">
         <span>Kurucunun bağlantısı koptu. Oyunu sen yönetebilirsin.</span>
         <button className="button button-small" type="button" onClick={() => void act("claim-host")}>Yönetimi devral</button>
@@ -1244,7 +1288,7 @@ function RoomScreen({
                 <span className="mini-label">Katılmak için karekodu okut ya da kodu gir</span>
                 <strong className="invite-code">{room.code}</strong>
               </div>
-              <button className="button button-secondary button-small" type="button" onClick={() => void share()}>{copied ? "Kopyalandı" : "Bağlantıyı kopyala"}</button>
+              <button className="button button-secondary button-small" type="button" onClick={() => void share()}>{copied ? "Kopyalandı" : canShare() ? "Davet gönder" : "Bağlantıyı kopyala"}</button>
             </div>}
         </aside>}
         {!fieldActive && <div className="room-content panel">
@@ -1275,6 +1319,7 @@ export default function HomePage() {
   const [room, setRoom] = useState<RoomView | null>(null);
   const [loading, setLoading] = useState(true);
   const [sessionError, setSessionError] = useState("");
+  const [reconnecting, setReconnecting] = useState(false);
   const [muted, setMuted] = useState(false);
   const audioUnlocked = useRef(false);
 
@@ -1307,6 +1352,8 @@ export default function HomePage() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
+    let stopped = false;
+    let retry = 0;
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved) {
       try {
@@ -1317,14 +1364,28 @@ export default function HomePage() {
           return;
         }
         setSession(value);
-        httpGameService.readRoom(value.code, value.token)
-          .then((data) => { setRoom(data); })
-          .catch((cause) => {
-            localStorage.removeItem(STORAGE_KEY);
-            setSessionError(cause instanceof Error ? cause.message : "Oturum bulunamadı.");
-            setSession(null);
-          })
-          .finally(() => setLoading(false));
+        const restore = () => {
+          httpGameService.readRoom(value.code, value.token)
+            .then((data) => {
+              if (stopped) return;
+              setRoom(data);
+              setLoading(false);
+            })
+            .catch((cause) => {
+              if (stopped) return;
+              // Oda duruyor olabilir: internet ya da sunucu düzelene kadar yeniden denenir, yer kaybolmaz.
+              if (!(cause instanceof GameServiceError) || !SESSION_GONE.test(cause.message)) {
+                setReconnecting(true);
+                retry = window.setTimeout(restore, 2500);
+                return;
+              }
+              localStorage.removeItem(STORAGE_KEY);
+              setSessionError(cause.message);
+              setSession(null);
+              setLoading(false);
+            });
+        };
+        restore();
       } catch {
         localStorage.removeItem(STORAGE_KEY);
         setLoading(false);
@@ -1332,6 +1393,10 @@ export default function HomePage() {
     } else {
       setLoading(false);
     }
+    return () => {
+      stopped = true;
+      window.clearTimeout(retry);
+    };
   }, []);
 
   const enter = (newSession: SavedSession, newRoom: RoomView) => {
@@ -1352,7 +1417,7 @@ export default function HomePage() {
     setMuted(next);
   };
 
-  if (loading) return <div className="loading">Köy meydanı açılıyor…</div>;
+  if (loading) return <div className="loading">{reconnecting ? "İnternet bağlantısı yok. Bağlanınca odana döneceksin." : "Köy meydanı açılıyor…"}</div>;
   if (session && room) {
     return <RoomScreen
       session={session}

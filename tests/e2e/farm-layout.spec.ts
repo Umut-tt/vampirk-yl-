@@ -115,6 +115,8 @@ test("field minigame keeps the player rail interactive and fits landscape and po
       { width: 1280, height: 800 },
       { width: 1920, height: 1080 },
       { width: 390, height: 844 },
+      { width: 390, height: 664 },
+      { width: 360, height: 560 },
     ]) {
       await page.setViewportSize(viewport);
       await expect(rail).toBeVisible();
@@ -135,6 +137,10 @@ test("field minigame keeps the player rail interactive and fits landscape and po
         expect(railBox).not.toBeNull();
         expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(railBox!.x + 2);
       }
+      // Tarayıcı çubukları açıkken bile her yatak parmakla vurulabilir büyüklükte kalır.
+      const plot = await page.locator(".farm-plot").first().boundingBox();
+      expect(plot!.height, `bed height at ${viewport.width}x${viewport.height}`).toBeGreaterThanOrEqual(36);
+      expect(plot!.width).toBeGreaterThanOrEqual(44);
       expect(heading!.x + heading!.width).toBeLessThanOrEqual(viewport.width);
       expect(footer!.y + footer!.height).toBeLessThanOrEqual(viewport.height);
       await page.screenshot({ path: `test-results/farm-${viewport.width}x${viewport.height}.png` });
@@ -156,6 +162,8 @@ test("field minigame keeps the player rail interactive and fits landscape and po
       { width: 1280, height: 800 },
       { width: 1920, height: 1080 },
       { width: 390, height: 844 },
+      { width: 390, height: 664 },
+      { width: 360, height: 560 },
     ]) {
       await page.setViewportSize(viewport);
       const hud = await defense.locator(".field-game-hud").boundingBox();

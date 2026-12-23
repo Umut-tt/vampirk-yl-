@@ -24,6 +24,10 @@ Geliştirme sunucusu `0.0.0.0:3000` üzerinde dinler; aynı yerel ağdaki telefo
 - Mevsim ve hava gerçek takvime bağlıdır (`src/lib/season.ts`). Seviye, istatistik ve ev süsleri oyuncunun cihazında saklanır (`src/lib/progress.ts`); süsler oyuna avantaj vermez.
 - Gün sonucu, yaşayan oyuncuların oylaması ve kazanan koşulu sunucuda hesaplanır.
 
+## Telefona kurulum
+
+Oyun kurulabilir bir web uygulamasıdır (PWA). Android'de Chrome, iPhone'da Safari ile açılıp "Telefona ekle" düğmesiyle ana ekrana eklenir ve tam ekran çalışır. Arka plan betiği yalnızca üretim derlemesinde kayıtlıdır; yerelde denemek için `npm run build` ve `npx next start` kullanın. Oynamak için internet gerekir.
+
 ## Görseller
 
 Bütün oyun görselleri `public/game/` altındadır ve `src/lib/game-assets.ts` içindeki `asset("<ad>")` ile çağrılır. Mevsimlik zeminler, kar katmanları, çatı ve duvar boyaları, bahçe süsleri ve uygulama simgesi mevcut çizimlerden `python3 scripts/gorsel-uret.py` ile üretilir (Pillow gerekir). Bir ev, bahçe ya da zemin çizimi değişirse betiği yeniden çalıştırın.

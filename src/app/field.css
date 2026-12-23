@@ -81,3 +81,10 @@
 @media (prefers-reduced-motion: reduce) {
   .farm-crop, .farm-thirst, .farm-crow, .farm-beaver-img, .combo-chip { animation: none !important; }
 }
+@media (orientation: portrait) and (max-height: 740px) {
+  .field-game-heading { gap: 3px 8px; padding: 4px 8px; }
+  .farm-field { padding: 2px 6px; }
+  .farm-fence { height: 14px; }
+  .farm-fence-bottom { margin-top: -3px; }
+  .field-game-footer { padding: 3px 8px; font-size: 13px; line-height: 1.25; }
+}
