@@ -21,6 +21,10 @@ export type VillageSlot = {
   variant: (typeof HOUSE_VARIANTS)[number];
 };
 
+function gcd(a: number, b: number): number {
+  return b ? gcd(b, a % b) : a;
+}
+
 export function villageLayout(count: number): VillageSlot[] {
   const n = Math.max(1, count);
   const twoRows = n > 5;
@@ -32,13 +36,16 @@ export function villageLayout(count: number): VillageSlot[] {
   const doorFront = twoRows ? 67 : 58;
   const doorBack = 34;
   const rowHeight = twoRows ? 28 : 40;
+  // Komşu evlerin sakinleri meydanda yan yana yığılmasın diye sıra atlanır; adım kişi sayısıyla ortak bölen
+  // taşımamalı, yoksa herkes aynı noktaya düşer.
+  const step = [7, 5, 3, 1].find((candidate) => gcd(candidate, n) === 1) ?? 1;
   const slots: VillageSlot[] = [];
   for (let i = 0; i < n; i += 1) {
     const isBack = i >= front;
     const k = isBack ? i - front : i;
     const x = 4 + slot * (k + 0.5) + (isBack ? slot * 0.5 : 0) + (back ? 0 : (92 - slot * front) / 2);
     // Meydan: karakterler tek yay boyunca, sıra sıra öne-arkaya kaydırılarak dizilir.
-    const order = (i * 7) % n; // komşu evlerin sakinleri meydanda yan yana yığılmasın
+    const order = (i * step) % n;
     const tt = n === 1 ? 0.5 : order / (n - 1);
     slots.push({
       x,

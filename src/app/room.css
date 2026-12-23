@@ -1,0 +1,268 @@
+/* Giriş ekranı ve oda yerleşimi (src/app/page.tsx).
+   Kural: sayfa kaymaz. Köy hep görünür; içerik kendi panelinde kayar, düğmeler panelin altında sabit durur.
+   Dikey telefon: köy üstte, panel altta. Yatay ve geniş ekran: köy solda, panel sağda. */
+
+/* ── Ortak parçalar ── */
+.tabs { display: flex; gap: 0; border: 2px solid #0b0816; background: #120d22; }
+.tabs button { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 8px 6px; border: 0; background: none; color: var(--muted); font-size: 15px; font-weight: 700; line-height: 1.15; }
+.tabs button + button { border-left: 2px solid #0b0816; }
+.tabs button[aria-selected="true"], .tabs button[aria-pressed="true"] { background: var(--panel-2); color: var(--gold); box-shadow: inset 0 -3px var(--gold); }
+.tabs button:focus-visible { outline: 3px solid var(--gold); outline-offset: -3px; }
+.tabs button:disabled { opacity: .5; cursor: not-allowed; }
+.vote-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.vote-pill { padding: 3px 8px; border: 1px solid #55468a; background: #1a1430; color: var(--ink); font-size: 13px; line-height: 1.4; }
+.field-label { display: block; color: var(--muted); font-size: 13px; font-weight: 700; }
+.mini-label { display: block; color: var(--muted); font-size: 13px; line-height: 1.3; }
+.panel-pad { padding: 18px; }
+.result-box, .action-hint { padding: 10px 12px; border: 1px solid #55468a; background: #1a1430; font-size: 15px; line-height: 1.4; }
+.result-saved { display: flex; align-items: center; gap: 10px; border-color: var(--mint); }
+.result-saved img { width: 32px; height: 32px; object-fit: contain; image-rendering: pixelated; }
+.reward-line { border-color: var(--gold); }
+.garlic-inventory { display: flex; align-items: center; gap: 8px; font-size: 14px; line-height: 1.35; }
+
+/* ── Giriş ── */
+.home { position: relative; min-height: 100dvh; overflow: hidden; display: grid; align-items: center; }
+.home-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 60%; image-rendering: pixelated; }
+.home::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, #14102666 0%, #14102600 35%, #141026b3 100%); pointer-events: none; }
+.home-inner { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 420px); align-items: center; gap: clamp(20px, 6vw, 90px); width: min(1080px, 100%); margin: 0 auto; padding: calc(20px + env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); }
+.home-hero h1 { margin-bottom: 10px; color: var(--gold); font-size: clamp(44px, 8vw, 88px); line-height: .92; text-shadow: 0 4px 0 #0b0816, 3px 0 0 #0b0816, -3px 0 0 #0b0816, 0 -3px 0 #0b0816; }
+.home-hero p { max-width: 34ch; margin-bottom: 16px; font-size: 18px; line-height: 1.4; text-shadow: 0 1px 0 #0b0816, 0 0 10px #0b0816; }
+.home-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.home-form { padding: 18px; }
+.home-form .note { margin: 12px 0 0; line-height: 1.45; }
+.code-input { font-family: var(--font-title); font-size: 24px; letter-spacing: .3em; text-align: center; }
+
+/* ── Oda iskeleti ── */
+.room { position: fixed; inset: 0; display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
+.room > .topbar { position: relative; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: calc(52px + env(safe-area-inset-top)); padding: calc(5px + env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 5px max(12px, env(safe-area-inset-left)); background: #141026f0; border-bottom: 2px solid #0b0816; }
+.phase-now { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.phase-now .status-value { overflow: hidden; font-size: 21px; line-height: 1.1; text-overflow: ellipsis; white-space: nowrap; }
+.phase-clock { color: var(--ink); font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.topbar-room-actions { position: relative; z-index: 30; display: flex; align-items: center; gap: 8px; }
+.room-code-chip { display: flex; align-items: baseline; gap: 5px; white-space: nowrap; }
+.room-code-chip small { color: var(--muted); font-size: 13px; }
+.room-code { font-family: var(--font-title); font-size: 18px; letter-spacing: .06em; }
+.host-away { position: relative; z-index: 12; display: flex; align-items: center; justify-content: center; gap: 12px; padding: 6px 12px; background: #4a2b1a; font-size: 14px; }
+.host-away .button { width: auto; }
+.room-stage { position: relative; z-index: 2; flex: 1; display: grid; min-height: 0; gap: 10px; padding: 10px max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); grid-template: minmax(0, 1fr) / minmax(0, 1fr) clamp(300px, 36vw, 440px); }
+.layout-card .room-stage { grid-template-columns: minmax(0, 1fr); }
+.layout-card .room-content { width: min(860px, 100%); margin: 0 auto; }
+.layout-field .room-stage { grid-template-columns: minmax(0, 1fr) clamp(170px, 27vw, 320px); }
+.layout-field .field-game-overlay { position: relative; inset: auto; min-height: 0; }
+
+.players-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
+.players-panel-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 10px; font-size: 14px; font-weight: 700; line-height: 1.3; }
+.season-label { margin-left: 6px; color: var(--muted); font-size: 13px; font-weight: 600; }
+.room .village-list { flex: 1; height: auto; min-height: 0; }
+.seer-rail-status, .witch-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 5px 10px; border-block: 1px solid #0b0816; background: #1a1430; font-size: 14px; line-height: 1.3; }
+.seer-rail-status .button, .witch-actions .button { min-height: 34px; padding: 5px 10px; font-size: 13px; }
+.seer-result-text { color: var(--gold); font-weight: 800; }
+.witch-actions .tabs { flex: 1 1 150px; }
+.witch-actions .tabs button { min-height: 38px; font-size: 14px; }
+
+.room-content { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
+.phase-card { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; scrollbar-width: thin; scrollbar-color: #55468a transparent; }
+.phase-card > * { flex: none; margin-block: 0; }
+.phase-card p { margin: 0; line-height: 1.45; }
+.phase-card > .eyebrow { margin-bottom: -6px; }
+.phase-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; padding: 10px 12px; border-top: 2px solid #0b0816; background: #1a1430; }
+.phase-actions > .button { flex: 1 1 140px; width: auto; }
+.phase-wait { padding: 8px 0; color: var(--muted); font-size: 15px; text-align: center; }
+
+/* ── Tarla oyunu sırasında herkesin kartı ── */
+.players-list { flex: 1; display: grid; grid-template-columns: repeat(var(--rail-cols, 2), minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 4px; min-height: 0; padding: 4px; overflow: hidden; }
+.players-list .player-card { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 0; min-height: 0; padding: 2px; overflow: hidden; border: 2px solid transparent; background: #1a1430; color: var(--ink); text-align: center; -webkit-touch-callout: none; user-select: none; }
+.players-list .player-card.selectable { border-color: #55468a; background: var(--panel-2); cursor: pointer; }
+.players-list .player-card.selected { border-color: var(--gold); background: #4a3a24; }
+.players-list .player-card.dead { opacity: .5; }
+.players-list .avatar { flex: 0 1 46px; width: auto; min-height: 22px; height: 46px; aspect-ratio: 1; }
+.players-list .player-card > div { max-width: 100%; }
+.players-list .player-name { font-size: 13px; line-height: 1.2; }
+.players-list .player-meta { display: none; }
+
+/* ── Lobi ── */
+.lobby-head { display: grid; gap: 8px; }
+.lobby-head h2 { margin: 0; }
+.invite-row { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-top: 2px solid #0b0816; }
+.invite-row > svg { flex: none; padding: 3px; background: #f3e9d2; }
+.invite-row > div { flex: 1; min-width: 0; }
+.invite-code { font-family: var(--font-title); color: var(--gold); font-size: 32px; letter-spacing: .1em; line-height: 1.1; }
+.lobby-start-button small { display: block; margin-top: 2px; font-size: 13px; font-weight: 600; }
+.lobby-character-panel, .house-editor, .room-config-panel { display: grid; gap: 12px; }
+.lobby-character-chosen { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.lobby-character-chosen .button { width: auto; }
+.avatar-config-preview { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.avatar-config-sprite { position: relative; width: 52px; height: 78px; flex: none; }
+.avatar-config-preview strong, .avatar-config-preview small { display: block; line-height: 1.3; }
+.avatar-config-preview small { color: var(--muted); font-size: 14px; }
+.avatar-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 6px; }
+.avatar-option { display: grid; justify-items: center; gap: 1px; padding: 6px 3px; border: 2px solid var(--line); background: #1a1430; color: var(--ink); }
+.avatar-option.selected { border-color: var(--gold); background: #3a2d1f; }
+.avatar-option.unavailable { opacity: .45; }
+.avatar-option-sprite { position: relative; width: 48px; height: 72px; }
+.avatar-option strong { font-size: 13px; line-height: 1.2; }
+.avatar-option small { color: var(--muted); font-size: 12px; line-height: 1.2; }
+.avatar-random { justify-self: start; }
+.house-level { font-size: 14px; color: var(--muted); }
+.house-level strong { color: var(--gold); }
+.house-slot { display: grid; gap: 5px; }
+.house-options { display: flex; flex-wrap: wrap; gap: 6px; }
+.house-option { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 5px 10px; border: 2px solid var(--line); background: #1a1430; color: var(--ink); font-size: 14px; }
+.house-option.selected { border-color: var(--gold); background: #3a2d1f; }
+.house-option:disabled { color: var(--muted); opacity: .6; cursor: not-allowed; }
+.house-option small { font-size: 12px; }
+.room-config { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.room-config label { display: grid; gap: 4px; color: var(--muted); font-size: 13px; font-weight: 700; }
+.room-config .select { padding: 9px 8px; font-size: 16px; }
+.extra-role-grid { display: grid; gap: 6px; }
+.extra-role-option { position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr) 22px; align-items: center; gap: 10px; padding: 6px 10px 6px 6px; border: 2px solid var(--line); background: #1a1430; cursor: pointer; }
+.extra-role-option.selected { border-color: var(--gold); background: #3a2d1f; }
+.extra-role-option:focus-within { outline: 2px solid var(--gold); }
+.extra-role-option img { width: 40px; height: 60px; image-rendering: pixelated; }
+.extra-role-option input { order: 3; width: 20px; height: 20px; accent-color: var(--gold); }
+.extra-role-option strong, .extra-role-option small { display: block; line-height: 1.3; }
+.extra-role-option small { color: var(--muted); font-size: 13px; }
+.test-bots-panel { display: grid; gap: 6px; padding: 10px; border: 1px dashed #55468a; font-size: 14px; }
+.test-bots-panel span { display: block; color: var(--muted); }
+.test-bots-panel .game-actions { margin: 0; }
+
+/* ── Rol açılışı ── */
+.phase-role-reveal .phase-card { align-items: center; text-align: center; }
+.role-reveal-stage { flex: 1 !important; display: grid; grid-template-columns: auto minmax(0, 330px); align-items: center; justify-content: center; gap: clamp(14px, 4vw, 44px); width: 100%; min-height: 0; }
+.role-reveal-stage .flip-card { --flip-card-width: min(300px, calc((100dvh - 250px) / 1.5)) !important; }
+.role-brief { display: grid; align-content: center; text-align: left; }
+.role-brief-name { font-family: var(--font-title); color: var(--gold); font-size: 28px; line-height: 1.1; }
+.role-brief dl { display: grid; gap: 3px; margin: 8px 0 0; }
+.role-brief dt { color: var(--muted); font-size: 13px; font-weight: 700; }
+.role-brief dd { margin: 0 0 6px; line-height: 1.4; }
+.role-brief-hint { color: var(--muted); font-size: 17px; line-height: 1.4; }
+.role-ready-actions { display: flex; flex: 1; flex-wrap: wrap; gap: 8px; }
+.role-ready-actions .button { flex: 1 1 140px; }
+
+/* ── Sonuç kartları ── */
+.result-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+.mini-card { width: 118px; margin: 0; text-align: center; animation: fx-pop .5s cubic-bezier(.2,1.4,.4,1) both; }
+.result-cards .mini-card { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: center; gap: 12px; width: 100%; padding: 8px; border: 1px solid #55468a; background: #1a1430; text-align: left; }
+.result-cards .mini-card strong { font-size: 18px; }
+.mini-card-face { position: relative; display: block; container-type: inline-size; aspect-ratio: 2 / 3; }
+.mini-card-face img { width: 100%; height: 100%; image-rendering: pixelated; }
+.mini-card-role { position: absolute; left: 3.7%; right: 3.7%; bottom: 2.4%; height: 8.3%; display: flex; align-items: center; justify-content: center; color: var(--gold); font-family: var(--font-title); font-size: 9cqw; font-weight: 700; white-space: nowrap; }
+.mini-card figcaption { margin-top: 5px; line-height: 1.2; }
+.mini-card strong { display: block; overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+.mini-card small { color: var(--muted); font-size: 13px; }
+.mini-card-name { display: block; color: var(--gold); font-size: 14px; font-weight: 700; }
+.mini-card.is-winner .mini-card-face { outline: 3px solid var(--gold); }
+.role-gallery .mini-card.is-out img { filter: saturate(.55) brightness(.72); }
+.farm-ranking { padding-top: 10px; border-top: 2px solid var(--line); }
+.farm-ranking h3 { margin: 0 0 4px; font-size: 17px; }
+.farm-ranking p { color: var(--muted); font-size: 14px; }
+.farm-ranking ol { display: grid; gap: 5px; margin: 8px 0 0; padding: 0; list-style: none; }
+.farm-ranking li { display: grid; grid-template-columns: 18px 32px minmax(0, 1fr) auto; align-items: center; gap: 8px; font-size: 14px; }
+.farm-ranking li .avatar { width: 32px; height: 32px; }
+.farm-ranking li strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.farm-rank { color: var(--gold); font-family: var(--font-title); font-size: 18px; }
+.farm-award { grid-column: 3 / -1; margin-top: -8px; color: var(--mint); font-size: 13px; font-weight: 700; }
+.discussion-timer { padding: 6px 10px; border: 1px solid #55468a; font-size: 15px; }
+.discussion-timer strong { color: var(--gold); font-variant-numeric: tabular-nums; }
+.discussion-timer.is-over { border-color: var(--danger); }
+.vote-progress { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; font-size: 14px; font-weight: 700; }
+.vote-progress-dots { display: flex; flex-wrap: wrap; gap: 4px; }
+.vote-progress-dots i { width: 12px; height: 12px; border: 2px solid #55468a; background: #120d22; }
+.vote-progress-dots i.is-on { border-color: #0b0816; background: var(--gold); }
+.vote-bars { display: grid; gap: 7px; }
+.vote-bar { display: grid; grid-template-columns: minmax(0, 6.5em) minmax(0, 1fr) 1.5em; align-items: center; gap: 8px; font-size: 14px; }
+.vote-bar-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vote-bar-track { height: 16px; border: 2px solid #0b0816; background: #120d22; }
+.vote-bar-track > span { display: block; height: 100%; background: #7a68b8; }
+.vote-bar.is-exiled { color: var(--gold); font-weight: 800; }
+.vote-bar.is-exiled .vote-bar-track > span { background: var(--gold); }
+
+/* ── Oyun sonu ── */
+.over-banner { display: grid; justify-items: center; gap: 4px; text-align: center; }
+.over-banner h2 { margin: 0; color: var(--mint); font-size: clamp(28px, 6vw, 44px); }
+.over-banner.is-vampires h2 { color: #ff6b81; }
+.over-banner .reward-line { margin-top: 4px; }
+.role-gallery { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px 12px; }
+.role-gallery .mini-card { width: clamp(88px, 13vw, 112px); }
+
+/* ── Dikey ekran: köy üstte, panel altta ── */
+@media (orientation: portrait) {
+  .home { align-items: end; }
+  .home-inner { grid-template-columns: minmax(0, 1fr); align-content: space-between; gap: 22px; min-height: 100dvh; max-width: 520px; }
+  .home-hero { text-align: center; }
+  .home-hero p { margin-inline: auto; font-size: 17px; }
+  .home-links { justify-content: center; }
+  .room-stage { grid-template: minmax(230px, 46fr) minmax(0, 54fr) / minmax(0, 1fr); gap: 8px; padding-inline: 8px; }
+  .layout-lobby .room-stage { grid-template-rows: minmax(250px, 40fr) minmax(0, 60fr); }
+  .invite-row { padding-block: 6px; }
+  .invite-row > svg { width: 70px; height: 70px; }
+  .invite-code { font-size: 28px; }
+  .layout-card .room-stage { grid-template-rows: minmax(0, 1fr); }
+  .layout-field .room-stage { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); }
+  .layout-field .players-list { --rail-cols: 4 !important; grid-auto-rows: 58px; }
+  .role-reveal-stage { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(150px, auto); justify-items: center; align-content: center; }
+  .role-reveal-stage .flip-card { --flip-card-width: min(270px, calc((100dvh - 390px) / 1.5)) !important; }
+  .role-brief { align-content: start; width: min(100%, 420px); }
+  .role-brief-hint { text-align: center; }
+}
+@media (max-width: 760px) {
+  .phase-now { gap: 7px; }
+  .phase-now .brand-mark { display: none; }
+  .phase-now .status-value { font-size: 19px; }
+  .room-code-chip { display: none; }
+}
+.layout-field .season-label { display: none; }
+@media (min-width: 900px) and (min-height: 600px) {
+  .players-list .avatar { height: 64px; flex-basis: 64px; }
+  .players-list .player-name { font-size: 15px; }
+  .phase-card { padding: 18px 20px; gap: 12px; }
+  .result-cards .mini-card { grid-template-columns: 120px minmax(0, 1fr); }
+}
+/* ── Alçak yatay telefon ── */
+@media (orientation: landscape) and (max-height: 500px) {
+  .room > .topbar { min-height: calc(44px + env(safe-area-inset-top)); padding-block: calc(3px + env(safe-area-inset-top)) 3px; }
+  .room > .topbar .button { min-height: 36px; }
+  .room-stage { gap: 8px; padding-block: 6px; }
+  .players-panel-title { padding-block: 2px; }
+  .phase-card { gap: 8px; padding: 10px 12px; }
+  .phase-card h2 { font-size: 21px; }
+  .phase-actions { padding: 6px 8px; }
+  .invite-row { padding-block: 5px; }
+  .invite-row > svg { width: 60px; height: 60px; }
+  .invite-code { font-size: 26px; }
+  .role-reveal-stage .flip-card { --flip-card-width: calc((100dvh - 200px) / 1.5) !important; }
+  .role-brief dd { margin-bottom: 2px; font-size: 14px; line-height: 1.3; }
+  .players-list .avatar { height: 34px; }
+  .home-form { padding: 12px 14px; }
+  .home-form .field { margin-bottom: 9px; gap: 4px; }
+  .home-form .note { margin-top: 8px; }
+  .progress-panel { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .mini-card { animation: none; } }
+
+/* Köydeki adlar her zeminde okunsun. */
+.village-list .village-dweller .player-name { padding: 0 4px; background: #141026c4; text-shadow: none; }
+
+/* ── Kısa dikey ekran: tarayıcı çubukları açıkken ya da küçük telefonlarda ── */
+@media (orientation: portrait) and (max-height: 740px) {
+  .room > .topbar { min-height: calc(46px + env(safe-area-inset-top)); padding-block: calc(2px + env(safe-area-inset-top)) 2px; }
+  .room-stage { gap: 6px; padding-block: 6px max(6px, env(safe-area-inset-bottom)); }
+  .phase-card { gap: 8px; padding: 10px 12px; }
+  .phase-actions { padding: 7px 8px; }
+  /* Lobi: köy ile seçimler birlikte kayar, başlat düğmesi altta kalır. */
+  .layout-lobby .room-stage { grid-template-rows: 250px auto; padding-bottom: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .layout-lobby .room-content { overflow: visible; }
+  .layout-lobby .phase-card { overflow: visible; }
+  .layout-lobby .phase-actions { position: sticky; bottom: 0; z-index: 10; padding-bottom: max(7px, env(safe-area-inset-bottom)); }
+  /* Tarla: yer yataklara kalsın, oyuncu kartları sıkışsın ama hepsi görünsün. */
+  .layout-field .players-panel-title { display: none; }
+  .layout-field .players-list { --rail-cols: 5 !important; grid-auto-rows: 46px; gap: 3px; padding: 3px; }
+  .layout-field .players-list .avatar { height: 26px; min-height: 0; flex-basis: 26px; }
+  .layout-field .players-list .player-name { font-size: 12px; line-height: 1.1; }
+  .layout-field .seer-rail-status, .layout-field .witch-actions { padding-block: 3px; }
+  .home-hero h1 { font-size: 40px; }
+  .home-hero p { margin-bottom: 10px; font-size: 16px; line-height: 1.3; }
+  .home-inner { gap: 14px; padding-top: calc(12px + env(safe-area-inset-top)); padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+  .home-form { padding: 12px 14px; }
+  .home-form .field { gap: 4px; margin-bottom: 10px; }
+}

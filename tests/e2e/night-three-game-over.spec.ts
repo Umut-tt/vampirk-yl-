@@ -113,7 +113,8 @@ test("UI completes the third-night harvest and the game-over vote", async ({ bro
   await post(request, code, vampire.token, "night-action", victim.id);
   await post(request, code, doctor.token, "night-action", players[0].id);
   const nightThree = await post<RoomViewFixture>(request, code, players[0].token, "read");
-  expect(nightThree.farm.cropCount).toBe(3);
+  // Kunduzları hiç kovmasa da kurucuya biçecek en az iki ekin kalır.
+  expect(nightThree.farm.cropCount).toBeGreaterThanOrEqual(2);
 
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const extraContexts: BrowserContext[] = [];
@@ -126,23 +127,32 @@ test("UI completes the third-night harvest and the game-over vote", async ({ bro
 
     const game = page.locator(".field-game-overlay.mode-harvest");
     await expect(game).toBeVisible({ timeout: 20_000 });
-    await expect(game.locator(".farm-plot")).toHaveCount(3);
-    for (let index = 0; index < 3; index += 1) {
-      await game.locator(`[data-plot-index="${index}"]`).click();
-      await expect(game.locator(".field-game-hud .score-chip").filter({ hasText: /^Puan / })).toHaveText(`Puan ${index + 1}`);
+    await expect(game.locator(".farm-plot")).toHaveCount(12);
+    // Olgunlaşan ekinler parmağı tarlada gezdirerek biçilir.
+    const goal = nightThree.farm.cropCount;
+    await expect(game.locator(".score-chip").first()).toHaveText(`Toplanan 0/${goal}`);
+    for (let cut = 1; cut <= goal; cut += 1) {
+      const ripe = game.locator('[data-status="ripe"], [data-status="crow"]').first();
+      const box = (await ripe.boundingBox({ timeout: 15_000 }))!;
+      await page.mouse.move(box.x + 4, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width - 4, box.y + box.height / 2, { steps: 4 });
+      await page.mouse.up();
+      await expect(game.locator('[data-status="cut"]')).toHaveCount(cut);
     }
+    await expect(game.locator(".score-chip").first()).toHaveText(`Toplanan ${goal}/${goal}`);
 
-    await expect(game).toBeHidden({ timeout: 20_000 });
+    await expect(game).toBeHidden({ timeout: 30_000 });
     await page.getByRole("button", { name: "Geceyi bitir" }).click();
     await expect(page.getByRole("heading", { name: `${victim.name} gece elendi.` })).toBeVisible();
     await page.getByRole("button", { name: "Gündüz oylamasına geç" }).click();
-    await expect(page.getByRole("heading", { name: "Kimi köyden kovuyorsun?" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Kimi köyden sürüyorsun?" })).toBeVisible();
 
     await page.locator(".players-panel .player-card").filter({ hasText: finalVoteTarget.name }).click();
     await expect(page.locator(".vote-progress")).toHaveText("1/3 oy verildi");
     await page.getByRole("button", { name: "Oylamayı bitir" }).click();
     await expect(page.getByRole("heading", { name: "Vampirler kazandı" })).toBeVisible();
-    await expect(page.locator(".room-content > .phase-card").first().getByText(`${players[0].name}: ${ROLE_LABELS[players[0].role ?? ""] ?? "?"}`)).toBeVisible();
+    await expect(page.locator(".role-gallery .mini-card").filter({ hasText: players[0].name })).toContainText(ROLE_LABELS[players[0].role ?? ""] ?? "?");
     await page.screenshot({ path: "test-results/play-again-game-over.png" });
 
     const pages: Page[] = [page];

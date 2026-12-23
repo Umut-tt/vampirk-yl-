@@ -78,7 +78,7 @@ test("a single tap selects a night target and a vote even while slow refreshes a
 
     await post(request, { action: "end-night", code, token: players[0].token });
     await post(request, { action: "start-vote", code, token: players[0].token });
-    await expect(page.getByRole("heading", { name: "Kimi köyden kovuyorsun?" })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole("heading", { name: "Kimi köyden sürüyorsun?" })).toBeVisible({ timeout: 15_000 });
     const voteCard = page.locator(".players-panel .player-card.vote-target").first();
     await voteCard.tap();
     await expect(voteCard).toHaveClass(/vote-selected/);

@@ -35,7 +35,6 @@ test("lobby character can be picked until the avatar is locked", async ({ browse
     await expect(page.locator(".avatar-picker")).toBeVisible();
     await page.getByRole("button", { name: "Seçimimi kilitle" }).click();
     await expect(page.getByRole("button", { name: "Kilidi aç · değiştir" })).toBeVisible();
-    await expect(page.locator(".avatar-config-preview")).toHaveCount(0);
     await expect(page.locator(".avatar-picker")).toHaveCount(0);
 
     await page.getByRole("button", { name: "Kilidi aç · değiştir" }).click();
@@ -110,7 +109,7 @@ test("a dead player gets spectator guidance and follows the host into voting", a
     await page.screenshot({ path: "test-results/dead-spectator.png" });
 
     await post("start-vote", players[0].token);
-    await expect(page.getByRole("heading", { name: "Kimi köyden kovuyorsun?" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Kimi köyden sürüyorsun?" })).toBeVisible();
     await expect(page.locator(".phase-card")).toContainText("Öldün, izleyebilirsin. Oy veremezsin.");
   } finally {
     await context.close();

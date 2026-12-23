@@ -36,7 +36,8 @@ function boot(): Ctx | null {
     updateMasterVolume();
     master.connect(ctx.destination);
   }
-  if (ctx.state === 'suspended') void ctx.resume();
+  // iPhone, arama ya da arka plandan sonra sesi 'interrupted' durumunda bırakır.
+  if (ctx.state !== 'running') void ctx.resume();
   return ctx;
 }
 
@@ -77,9 +78,13 @@ const SOUNDS = {
   protect: (c: Ctx, t: number) => [784, 988, 1175, 1568].forEach((f, i) => tone(c, t + i * 0.08, f, 0.35, 'triangle', 0.12)),
   harvest: (c: Ctx, t: number) => { for (let i = 0; i < 3; i++) noise(c, t + i * 0.09, 0.08, 0.2, 3500, 'highpass'); tone(c, t + 0.3, 500, 0.15, 'sine', 0.12, 900); },
   plant: (c: Ctx, t: number) => { noise(c, t, 0.09, 0.06, 700, 'lowpass', 350); tone(c, t + 0.04, 260, 0.09, 'triangle', 0.035, 180); },
+  water: (c: Ctx, t: number) => { noise(c, t, 0.16, 0.05, 1400, 'bandpass', 600); tone(c, t + 0.05, 620, 0.1, 'sine', 0.04, 940); },
+  combo: (c: Ctx, t: number) => { tone(c, t, 660, 0.07, 'triangle', 0.05); tone(c, t + 0.07, 880, 0.12, 'triangle', 0.05); },
+  crow: (c: Ctx, t: number) => { tone(c, t, 420, 0.1, 'sawtooth', 0.03, 300); tone(c, t + 0.14, 400, 0.12, 'sawtooth', 0.03, 260); },
   whack: (c: Ctx, t: number) => { noise(c, t, 0.08, 0.07, 900, 'lowpass', 260); tone(c, t, 150, 0.08, 'square', 0.045, 80); },
   escape: (c: Ctx, t: number) => { tone(c, t, 520, 0.09, 'triangle', 0.035, 250); noise(c, t + 0.03, 0.08, 0.04, 1700, 'highpass', 600); },
   vote: (c: Ctx, t: number) => { tone(c, t, 160, 0.09, 'square', 0.1, 80); noise(c, t, 0.05, 0.2, 1200); },
+  exile: (c: Ctx, t: number) => { for (let i = 0; i < 8; i++) noise(c, t + 0.3 + i * 0.45, 0.07, 0.14 - i * 0.013, i % 2 ? 420 : 520, 'lowpass'); noise(c, t + 4.2, 0.18, 0.4, 500, 'lowpass', 90); tone(c, t + 4.2, 95, 0.3, 'triangle', 0.22, 50); },
   win: (c: Ctx, t: number) => [262, 330, 392, 523].forEach((f, i) => tone(c, t + i * 0.14, f, 0.6, 'square', 0.07)),
 } as const;
 

@@ -60,7 +60,6 @@ test("private role badges stay owner-only; payload hides actions and garlic", as
       vampireCount: 1,
       doctorCount: 1,
       reward: "garlic",
-      isPro: true,
       extraRoles: ["SEER", "WITCH", "MAYOR"],
       avatar: avatars[0],
     },
@@ -146,7 +145,7 @@ test("private role badges stay owner-only; payload hides actions and garlic", as
     await post(request, code, players[0].token, "end-night");
     await post(request, code, players[0].token, "start-vote");
     await Promise.all(pages.map((page) =>
-      expect(page.getByRole("heading", { name: "Kimi köyden kovuyorsun?" })).toBeVisible()));
+      expect(page.getByRole("heading", { name: "Kimi köyden sürüyorsun?" })).toBeVisible()));
     const mayorTarget = players.find((player) =>
       player.id !== players[0].id && player.id !== mayor.id && player.id !== vampire.id);
     if (!mayorTarget) throw new Error("Could not find a safe Muhtar vote target");

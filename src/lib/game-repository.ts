@@ -17,6 +17,7 @@ import {
 import { DEFAULT_VILLAGE_NAME } from "@/lib/game-constants";
 import { DEFAULT_AVATAR_CONFIG } from "@/lib/player-avatars";
 import { farmNightSeed } from "@/lib/farm-config";
+import { parseHouseConfig, DEFAULT_HOUSE } from "@/lib/house-cosmetics";
 import { createSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase-admin";
 
 const MAX_CAS_ATTEMPTS = 8;
@@ -69,12 +70,29 @@ async function loadRoom(code: string) {
   const state: RoomState = {
     ...storedState,
     villageName: storedState.villageName ?? DEFAULT_VILLAGE_NAME,
+    // Bu alanlar sonradan eklendi; yeni sürüm yayına çıkarken açık olan odalar da sürsün.
+    settings: {
+      ...storedState.settings,
+      discussionSeconds: storedState.settings.discussionSeconds ?? 0,
+      revealRoles: storedState.settings.revealRoles ?? "exile",
+    },
+    hostSeenAt: storedState.hostSeenAt ?? Date.now(),
+    gameId: storedState.gameId ?? null,
+    lastProtected: storedState.lastProtected ?? {},
+    doctorTargets: storedState.doctorTargets ?? {},
+    abstainedIds: storedState.abstainedIds ?? [],
+    history: storedState.history ?? [],
     players: storedState.players.map((player) => ({
       ...player,
+      exit: player.exit ?? (player.alive ? null : "killed"),
+      left: player.left ?? false,
+      points: player.points ?? 0,
+      seerNotes: player.seerNotes ?? [],
       avatarLocked: player.avatarLocked ?? (storedState.phase !== "LOBBY"),
       cosmetics: {
         ...player.cosmetics,
         avatarConfig: player.cosmetics.avatarConfig ?? DEFAULT_AVATAR_CONFIG,
+        house: parseHouseConfig(player.cosmetics.house) ?? DEFAULT_HOUSE,
       },
       farm: player.farm ?? { planted: 0, protected: 0, harvested: 0 },
     })),
@@ -143,11 +161,10 @@ export async function createGameRoom(input: {
   vampireCount: number;
   doctorCount: number;
   reward: Reward;
-  isPro?: boolean;
-  extrasUnlockedByAd?: boolean;
   extraRoles?: RoomState["settings"]["extraRoles"];
   avatar?: string;
   avatarConfig?: unknown;
+  house?: unknown;
 }) {
   if (!isPersistentGameEnabled()) return createMemoryRoom(input);
   for (let attempt = 0; attempt < 5; attempt += 1) {
@@ -165,12 +182,12 @@ export async function createGameRoom(input: {
   throw new Error("Benzersiz oda kodu üretilemedi.");
 }
 
-export async function joinGameRoom(code: string, name: string, avatar?: string, avatarConfig?: unknown) {
+export async function joinGameRoom(code: string, name: string, avatar?: string, avatarConfig?: unknown, house?: unknown) {
   return withRoomLock(code, async () => {
-    if (!isPersistentGameEnabled()) return joinMemoryRoom(code, name, avatar, avatarConfig);
+    if (!isPersistentGameEnabled()) return joinMemoryRoom(code, name, avatar, avatarConfig, house);
     for (let attempt = 0; attempt < MAX_CAS_ATTEMPTS; attempt += 1) {
       const loaded = await loadRoom(code);
-      const result = joinMemoryRoom(code, name, avatar, avatarConfig);
+      const result = joinMemoryRoom(code, name, avatar, avatarConfig, house);
       const state = exportRoomState(code);
       try {
         await persistRoom(state, loaded.version);
@@ -237,7 +254,8 @@ export async function mutateGameRoom(code: string, token: string, action: string
         await waitBeforeCasRetry(attempt);
         continue;
       }
-      await touchPlayer(code, state, token);
+      // Lobiden ayrılan oyuncunun kaydı artık yok; son görülmesi yazılmaz.
+      if (state.players.some((player) => player.token === token)) await touchPlayer(code, state, token);
       return room;
     }
     throw new GameConflictError("Oda eşzamanlı olarak güncelleniyor. Birkaç saniye sonra yeniden deneyin.");

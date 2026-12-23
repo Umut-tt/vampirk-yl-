@@ -1,0 +1,90 @@
+/* Gece tarla oyunu (src/components/NightField.tsx) */
+.field-game-overlay {
+  position: absolute; inset: 0; z-index: 4; display: grid; grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  background: #24493f url("/game/tarlaZemin.png") 0 0 / 288px; image-rendering: pixelated; border: 2px solid #0b0816;
+  --bed: url("/game/tarlaYatak.png"); --fence: url("/game/tarlaCit.png");
+}
+.field-sonbahar { background-image: url("/game/tarlaZeminGuz.png"); }
+.field-kis { background-image: url("/game/tarlaZeminKis.png"); --bed: url("/game/tarlaYatakKis.png"); --fence: url("/game/tarlaCitKis.png"); }
+/* Gece ışığı: ortası fenerle aydınlık, kenarlar karanlık. */
+.field-game-overlay::before { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 52%, #ffce7a2e 0%, transparent 55%), radial-gradient(ellipse at 50% 50%, transparent 45%, #0b0816c7 100%); }
+.field-game-overlay > * { position: relative; z-index: 1; }
+
+.field-game-heading { display: flex; align-items: center; justify-content: space-between; gap: 6px 10px; flex-wrap: wrap; padding: 6px 10px; background: #0b0816d9; pointer-events: none; }
+.field-game-title { display: flex; align-items: baseline; gap: 8px; min-width: 0; white-space: nowrap; }
+.field-game-title span { color: var(--muted); font-size: 13px; }
+.field-game-title h2 { margin: 0; font-family: var(--font-title); color: var(--gold); font-size: 20px; line-height: 1.15; }
+.field-game-hud { display: flex; align-items: center; justify-content: flex-end; gap: 5px; margin-left: auto; }
+.field-game-hud .score-chip { padding: 3px 7px; border: 1px solid #55468a; background: #2d2350; color: var(--ink); font-size: 13px; font-weight: 700; line-height: 1.35; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.field-game-hud .score-points { color: var(--gold); }
+.field-game-hud .score-time.is-low { border-color: var(--danger); color: var(--danger); }
+.combo-chip { padding: 3px 7px; background: var(--gold); color: #1b1206; font-size: 13px; font-weight: 800; white-space: nowrap; animation: field-pop .28s steps(4) both; }
+.field-time-bar { flex: 0 0 100%; height: 5px; overflow: hidden; border: 1px solid #0b0816; background: #3e3366; }
+.field-time-bar > span { display: block; height: 100%; background: var(--gold); transform-origin: 0 50%; }
+
+.farm-field { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; padding: 4px clamp(8px, 3vw, 28px); }
+.farm-fence { height: clamp(18px, 5dvh, 40px); background: var(--fence) 50% 100% / auto 100% repeat-x; pointer-events: none; }
+.farm-fence-bottom { z-index: 2; margin-top: -6px; }
+.farm-board { container-type: size; display: grid; grid-auto-rows: minmax(0, 1fr); gap: clamp(4px, 1.2vmin, 12px); min-height: 0; }
+.farm-plot { position: relative; min-width: 0; min-height: 0; padding: 0; border: 0; background: var(--bed) 50% 50% / 100% 100% no-repeat; image-rendering: pixelated; -webkit-tap-highlight-color: transparent; }
+.farm-plot > * { pointer-events: none; }
+.farm-plot:focus-visible { outline: 3px solid var(--gold); }
+.farm-crop { position: absolute; left: 50%; bottom: 14%; width: auto; height: 78%; max-width: 88%; object-fit: contain; object-position: 50% 100%; transform: translateX(-50%); transform-origin: 50% 100%; image-rendering: pixelated; animation: field-grow .3s steps(4) both; }
+.farm-plot[data-status="sown"] .farm-crop, .farm-plot[data-status="thirsty"] .farm-crop { height: 52%; }
+.farm-plot[data-status="cut"] .farm-crop, .farm-plot[data-status="eaten"] .farm-crop { height: 38%; }
+.farm-plot[data-status="eaten"] .farm-crop { filter: grayscale(.8) brightness(.7); }
+.farm-plot[data-status="dry"] { filter: saturate(.35) brightness(.85); }
+.farm-plot[data-status="watered"]::after { content: ""; position: absolute; inset: 6% 4%; background: #2a5a8a4d; border-radius: 6px; mix-blend-mode: multiply; }
+.farm-plot[data-status="ripe"] .farm-crop, .farm-plot[data-status="crow"] .farm-crop { filter: drop-shadow(0 0 7px #ffd76a); animation: field-ripe .5s steps(3) infinite alternate; }
+.farm-thirst { position: absolute; z-index: 3; left: 50%; top: 2%; display: grid; justify-items: center; gap: 2px; transform: translateX(-50%); animation: field-bob .5s steps(3) infinite alternate; }
+.farm-drop { width: clamp(24px, 6vmin, 40px); height: auto; image-rendering: pixelated; filter: drop-shadow(0 0 5px #bfe3ff); }
+.farm-thirst > span { width: 36px; height: 5px; border: 1px solid #0b0816; background: #6fb7f2; transform-origin: 50% 50%; }
+.farm-crow { position: absolute; z-index: 3; left: 52%; top: 4%; width: 42%; max-width: 64px; height: auto; image-rendering: pixelated; filter: drop-shadow(1px 0 0 #c9bfd9) drop-shadow(-1px 0 0 #c9bfd9) drop-shadow(0 -1px 0 #c9bfd9); animation: field-crow-in .35s steps(4) both, field-bob .3s steps(2) .35s infinite alternate; }
+.farm-chaff { position: absolute; z-index: 3; left: 50%; bottom: 20%; height: 80%; transform: translateX(-50%); image-rendering: pixelated; animation: field-chaff .42s steps(5) both; }
+.farm-float { position: absolute; z-index: 6; left: 50%; top: 20%; color: var(--gold); font-family: var(--font-title); font-size: clamp(18px, 4.4vmin, 28px); font-weight: 700; line-height: 1; white-space: nowrap; text-shadow: 0 2px 0 #0b0816, 2px 0 0 #0b0816, -2px 0 0 #0b0816, 0 -2px 0 #0b0816; animation: field-float .9s ease-out both; }
+.farm-float.is-bad { color: var(--danger); font-size: clamp(14px, 3.4vmin, 20px); }
+
+.farm-plot > .farm-beaver { position: absolute; z-index: 5; left: 50%; bottom: 2%; width: clamp(58px, 86%, 110px); aspect-ratio: 1; margin-left: calc(clamp(58px, 86%, 110px) / -2); pointer-events: auto; cursor: pointer; animation: field-run var(--run-ms) linear both; }
+.farm-beaver-img { width: 100%; height: 100%; object-fit: contain; object-position: 50% 100%; image-rendering: pixelated; transform: scaleX(var(--face)); animation: field-trot .22s steps(2) infinite; filter: drop-shadow(0 3px 0 #0b08168c); }
+.farm-beaver.is-eating { animation: none; }
+.farm-beaver.is-eating .farm-beaver-img { animation: field-gnaw .3s steps(2) infinite; }
+.farm-beaver.is-hit { animation: none; pointer-events: none; }
+.farm-beaver.is-hit .farm-beaver-img { animation: field-hit .5s steps(6) both; }
+.farm-beaver.is-leaving { pointer-events: none; animation: field-leave .6s linear both; }
+.farm-beaver.is-leaving .farm-beaver-img { transform: scaleX(calc(var(--face) * -1)); animation: none; }
+
+.field-finish { position: absolute; z-index: 7; left: 50%; top: 50%; display: grid; gap: 2px; justify-items: center; padding: 12px 22px; border: 2px solid var(--gold); background: #141026f2; transform: translate(-50%, -50%); white-space: nowrap; pointer-events: none; animation: field-pop .3s steps(4) both; }
+.field-finish strong { font-family: var(--font-title); font-size: 22px; line-height: 1.2; }
+.field-finish span { color: var(--gold); font-weight: 800; }
+.field-game-footer { padding: 6px 12px; background: #0b0816d9; color: var(--ink); font-size: 14px; line-height: 1.35; text-align: center; pointer-events: none; }
+.field-game-overlay > .farm-sickle { position: absolute; z-index: 9; width: 58px; pointer-events: none; transform: translate(-30%, -70%) rotate(-24deg); }
+.farm-sickle-img { width: 100%; height: auto; image-rendering: pixelated; filter: drop-shadow(0 2px 0 #0b0816); }
+
+@keyframes field-pop { from { opacity: 0; scale: .7; } 60% { scale: 1.08; } }
+@keyframes field-grow { from { transform: translateX(-50%) scale(.6); } }
+@keyframes field-ripe { to { transform: translateX(-50%) rotate(2deg); } }
+@keyframes field-bob { to { margin-top: -4px; } }
+@keyframes field-crow-in { from { opacity: 0; translate: 30px -40px; } }
+@keyframes field-chaff { to { opacity: 0; transform: translateX(-50%) translateY(-40%) rotate(18deg); } }
+@keyframes field-float { from { transform: translate(-50%, 30%); } to { transform: translate(-50%, -110%); opacity: 0; } }
+@keyframes field-run { from { transform: translateX(var(--enter)); } }
+@keyframes field-leave { to { transform: translateX(var(--enter)); opacity: 0; } }
+@keyframes field-trot { 50% { translate: 0 -5px; } }
+@keyframes field-gnaw { 50% { rotate: 4deg; } }
+@keyframes field-hit { 25% { scale: 1.15; filter: brightness(1.7); } to { translate: 0 -30px; rotate: 24deg; opacity: 0; } }
+@media (orientation: portrait) and (max-width: 760px) {
+  .field-game-heading { padding: 6px 8px; }
+  .field-game-title h2 { margin: 0; font-size: 19px; }
+  .field-game-hud .score-chip { padding: 3px 6px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .farm-crop, .farm-thirst, .farm-crow, .farm-beaver-img, .combo-chip { animation: none !important; }
+}
+@media (orientation: portrait) and (max-height: 740px) {
+  .field-game-heading { gap: 3px 8px; padding: 4px 8px; }
+  .farm-field { padding: 2px 6px; }
+  .farm-fence { height: 14px; }
+  .farm-fence-bottom { margin-top: -3px; }
+  .field-game-footer { padding: 3px 8px; font-size: 13px; line-height: 1.25; }
+}

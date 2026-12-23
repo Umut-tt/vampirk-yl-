@@ -22,11 +22,10 @@ export async function POST(request: Request) {
         vampireCount: Number(body.vampireCount),
         doctorCount: Number(body.doctorCount),
         reward: body.reward as Reward,
-        isPro: Boolean(body.isPro),
-        extrasUnlockedByAd: Boolean(body.extrasUnlockedByAd),
         extraRoles: Array.isArray(body.extraRoles) ? body.extraRoles as ExtraRole[] : [],
         avatar: typeof body.avatar === "string" ? body.avatar : undefined,
         avatarConfig: body.avatarConfig,
+        house: body.house,
       });
       return NextResponse.json(result);
     }
@@ -36,6 +35,7 @@ export async function POST(request: Request) {
         String(body.name ?? ""),
         typeof body.avatar === "string" ? body.avatar : undefined,
         body.avatarConfig,
+        body.house,
       ));
     }
     if (body.action === "read") {
